@@ -82,11 +82,22 @@ export async function listComments(postId) {
   return rows.map(row => ({ ...row, author: names.get(row.user_id)?.display_name || "Member", author_avatar: names.get(row.user_id)?.avatar_url || "" }));
 }
 
+async function interactionPermissions(user, postId) {
+  const post = await tables.getRow({ databaseId, tableId: "posts", rowId: postId });
+  if (post.group_id) {
+    const group = await tables.getRow({ databaseId, tableId: "groups", rowId: post.group_id }).catch(() => null);
+    if (group?.privacy === "private") {
+      const members = await listGroupMembers(group.$id);
+      return [...members.map(member => Permission.read(Role.user(member.user_id))), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))];
+    }
+  }
+  return ownerPermissions(user.$id);
+}
 export async function addComment(user, postId, content) {
   return tables.createRow({
     databaseId, tableId: "comments", rowId: ID.unique(),
     data: { post_id: postId, user_id: user.$id, content: content.trim(), created_at: new Date().toISOString() },
-    permissions: ownerPermissions(user.$id)
+    permissions: await interactionPermissions(user, postId)
   });
 }
 
@@ -110,7 +121,7 @@ export async function toggleLike(user, postId) {
   await tables.createRow({
     databaseId, tableId: "likes", rowId: ID.unique(),
     data: { post_id: postId, user_id: user.$id, created_at: new Date().toISOString() },
-    permissions: ownerPermissions(user.$id)
+    permissions: await interactionPermissions(user, postId)
   });
   return true;
 }
