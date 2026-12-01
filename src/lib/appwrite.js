@@ -238,7 +238,7 @@ export async function createGroup(user, name, description, privacy = "public") {
   const row = await tables.createRow({
     databaseId, tableId: "groups", rowId: ID.unique(),
     data: { owner_id: user.$id, name: name.trim(), description: description.trim(), privacy, created_at: new Date().toISOString() },
-    permissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
+    permissions: [Permission.read(privacy === "private" ? Role.user(user.$id) : Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
   });
   await tables.createRow({
     databaseId, tableId: "group_members", rowId: ID.unique(),
