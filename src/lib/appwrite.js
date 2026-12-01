@@ -109,3 +109,30 @@ export async function countLikes(postId) {
   });
   return result.total || result.rows?.length || 0;
 }
+
+export async function listPeople(currentUserId) {
+  const result = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.limit(100)] });
+  return (result.rows || []).filter(profile => profile.user_id !== currentUserId);
+}
+
+export async function listMyFollows(userId) {
+  const result = await tables.listRows({ databaseId, tableId: "follows", queries: [Query.equal("follower_id", userId), Query.limit(100)] });
+  return result.rows || [];
+}
+
+export async function toggleFollow(user, targetUserId) {
+  const result = await tables.listRows({
+    databaseId, tableId: "follows",
+    queries: [Query.equal("follower_id", user.$id), Query.equal("following_id", targetUserId), Query.limit(1)]
+  });
+  if (result.rows?.length) {
+    await tables.deleteRow({ databaseId, tableId: "follows", rowId: result.rows[0].$id });
+    return false;
+  }
+  await tables.createRow({
+    databaseId, tableId: "follows", rowId: ID.unique(),
+    data: { follower_id: user.$id, following_id: targetUserId, created_at: new Date().toISOString() },
+    permissions: ownerPermissions(user.$id)
+  });
+  return true;
+}
