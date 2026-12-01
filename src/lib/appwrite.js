@@ -50,7 +50,7 @@ export async function publishPost(user, content, file) {
   let mediaUrl = "";
   let mediaType = "none";
   if (file) {
-    const uploaded = await storage.createFile({ bucketId, fileId: ID.unique(), file });
+    const uploaded = await storage.createFile({ bucketId, fileId: ID.unique(), file, permissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))] });
     mediaUrl = storage.getFileView({ bucketId, fileId: uploaded.$id }).toString();
     mediaType = file.type.startsWith("video/") ? "video" : "image";
   }
@@ -192,4 +192,24 @@ export async function sendMessage(user, conversation, recipientId, content) {
 }
 export async function markMessageRead(messageId) {
   return tables.updateRow({ databaseId, tableId: "messages", rowId: messageId, data: { is_read: true } });
+}
+
+export async function listFollowers(userId) {
+  const result = await tables.listRows({ databaseId, tableId: "follows", queries: [Query.equal("following_id", userId), Query.limit(100)] });
+  return result.rows || [];
+}
+export async function createNotification(recipientId, actorId, kind, message, targetId = "") {
+  if (!recipientId || recipientId === actorId) return null;
+  return tables.createRow({
+    databaseId, tableId: "notifications", rowId: ID.unique(),
+    data: { user_id: recipientId, actor_id: actorId, kind, message, target_id: targetId || "", is_read: false, created_at: new Date().toISOString() },
+    permissions: [Permission.read(Role.user(recipientId)), Permission.update(Role.user(recipientId)), Permission.delete(Role.user(recipientId))]
+  });
+}
+export async function listNotifications(userId) {
+  const result = await tables.listRows({ databaseId, tableId: "notifications", queries: [Query.equal("user_id", userId), Query.orderDesc("created_at"), Query.limit(50)] });
+  return result.rows || [];
+}
+export async function markNotificationRead(notificationId) {
+  return tables.updateRow({ databaseId, tableId: "notifications", rowId: notificationId, data: { is_read: true } });
 }
