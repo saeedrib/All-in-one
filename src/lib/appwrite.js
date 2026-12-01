@@ -414,10 +414,7 @@ export async function listMyGroupInvites(userId) {
   const invites = result.rows || [];
   if (!invites.length) return [];
   const groupIds = [...new Set(invites.map(row => row.group_id))];
-  const groups = await Promise.all(groupIds.map(async id => {
-    const found = await tables.listRows({ databaseId, tableId: "groups", queries: [Query.equal("$id", id), Query.limit(1)] }).catch(() => ({ rows: [] }));
-    return found.rows?.[0];
-  }));
+  const groups = await Promise.all(groupIds.map(async id => tables.getRow({ databaseId, tableId: "groups", rowId: id }).catch(() => null)));
   const byId = new Map(groups.filter(Boolean).map(group => [group.$id, group]));
   return invites.map(invite => ({ ...invite, group: byId.get(invite.group_id) })).filter(invite => invite.group);
 }
