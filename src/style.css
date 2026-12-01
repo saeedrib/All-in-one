@@ -263,3 +263,25 @@
  .settings-page{margin:8px 0;padding:16px}
  .people-switch button{font-size:12px}
 }
+
+/* Account-first gate and profile controls */
+.auth-gate{min-height:100dvh;background:#f0f2f5;display:grid;place-items:center;padding:22px;font-family:Arial,Helvetica,sans-serif}
+.auth-gate-card{width:min(100%,460px);background:#fff;border:1px solid #e4e6eb;border-radius:18px;padding:30px;box-shadow:0 8px 28px #0000000c;text-align:center}
+.auth-gate-card .auth-brand{display:flex;align-items:center;justify-content:center;gap:10px;color:#0866ff;font-size:22px;font-weight:800;margin-bottom:25px}
+.auth-gate-card h1{font-size:26px;line-height:1.22;color:#1c1e21;margin:0 0 12px;letter-spacing:-.6px}
+.auth-gate-card p{font-size:15px;line-height:1.55;color:#65676b;margin:0 0 22px}
+.auth-gate-card .guest-wall-actions{display:grid;gap:10px}
+.auth-gate-card .guest-wall-actions button{width:100%;min-height:48px;font-size:15px}
+.profile-cover{background-size:cover;background-position:center;position:relative}
+.cover-upload{display:inline-flex;align-items:center;min-height:40px;padding:0 13px;border-radius:9px;background:#ffffffed;color:#1c1e21;font-size:13px;cursor:pointer}
+.profile-avatar-wrap{position:relative;width:max-content;margin-top:-44px}
+.profile-avatar-wrap>.avatar{margin-top:0!important}
+.avatar-upload{position:absolute;right:0;bottom:1px;width:31px;height:31px;border:2px solid white;border-radius:50%;display:grid;place-items:center;background:#0866ff;color:#fff;cursor:pointer}
+.profile-details{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px;color:#65676b;font-size:13px}
+.profile-details a{color:#0866ff;text-decoration:none}
+.created-list{display:grid;gap:7px;margin-top:20px;padding-top:15px;border-top:1px solid #e4e6eb;color:#65676b;font-size:13px}
+.created-list b{color:#1c1e21}
+.settings-form select,.settings-form textarea{width:100%;border:1px solid #ccd0d5;border-radius:10px;padding:11px;font:inherit;color:#1c1e21;background:#fff}
+.chat-person b{font-size:16px;font-weight:750;line-height:1.25}
+.chat-person small{font-size:12px}
+@media(max-width:700px){.auth-gate-card{padding:25px 19px}.auth-gate-card h1{font-size:24px}.profile-avatar-wrap{margin-top:-44px}}
