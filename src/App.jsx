@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Heart, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
 import { ID } from "appwrite";
-import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages } from "./lib/appwrite";
+import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage } from "./lib/appwrite";
 
 function Avatar({ name = "Member", url, size = "" }) {
   const initial = (name || "M").trim().slice(0, 1).toUpperCase();
@@ -61,6 +61,17 @@ export default function App() {
   const [pageForm, setPageForm] = useState({ name: "", category: "", description: "" });
   const [myGroups, setMyGroups] = useState([]);
   const [myPages, setMyPages] = useState([]);
+  const [groups, setGroups] = useState([]);
+  const [pages, setPages] = useState([]);
+  const [pageFollows, setPageFollows] = useState([]);
+  const [selectedGroup, setSelectedGroup] = useState(null);
+  const [selectedPage, setSelectedPage] = useState(null);
+  const [groupMembers, setGroupMembers] = useState([]);
+  const [groupPosts, setGroupPosts] = useState([]);
+  const [pagePosts, setPagePosts] = useState([]);
+  const [pageFollowers, setPageFollowers] = useState([]);
+  const [communityComposer, setCommunityComposer] = useState("");
+  const [communityMedia, setCommunityMedia] = useState(null);
   const [editingProfile, setEditingProfile] = useState(false);
   const [conversations, setConversations] = useState([]);
   const [activeConversation, setActiveConversation] = useState(null);
@@ -133,7 +144,7 @@ export default function App() {
       } catch (err) { if (alive) setNotice("Could not load messages."); }
     };
     refresh();
-    const poll = setInterval(refresh, 5000);
+    const poll = setInterval(refresh, 12000);
     return () => { alive = false; clearInterval(poll); };
   }, [activeConversation, user]);
 
@@ -275,8 +286,95 @@ export default function App() {
     try { const updated = await uploadProfileImage(user, file, kind); setProfile(updated); setNotice(kind === "cover" ? "Cover photo updated." : "Profile photo updated."); }
     catch (err) { setNotice(err.message || "Could not upload image."); }
   }
-  async function submitGroup(e) { e.preventDefault(); try { const row = await createGroup(user, groupForm.name, groupForm.description, groupForm.privacy); setMyGroups(old => [...old, row.$id]); setGroupForm({ name: "", description: "", privacy: "public" }); setNotice("Group created successfully."); } catch (err) { setNotice(err.message || "Could not create group."); } }
-  async function submitPage(e) { e.preventDefault(); try { const row = await createPage(user, pageForm.name, pageForm.category, pageForm.description); setMyPages(old => [row, ...old]); setPageForm({ name: "", category: "", description: "" }); setNotice("Page created successfully."); } catch (err) { setNotice(err.message || "Could not create page."); } }
+  async function submitGroup(e) { e.preventDefault(); setBusy(true); try { const row = await createGroup(user, groupForm.name, groupForm.description, groupForm.privacy); setGroups(old => [row, ...old]); setMyGroups(old => [...old, row.$id]); setGroupForm({ name: "", description: "", privacy: "public" }); setNotice("Group created successfully."); await openGroup(row); } catch (err) { setNotice(err.message || "Could not create group."); } finally { setBusy(false); } }
+  async function submitPage(e) { e.preventDefault(); setBusy(true); try { const row = await createPage(user, pageForm.name, pageForm.category, pageForm.description); setMyPages(old => [row, ...old]); setPages(old => [row, ...old]); setPageForm({ name: "", category: "", description: "" }); setNotice("Page created successfully."); await openPage(row); } catch (err) { setNotice(err.message || "Could not create page."); } finally { setBusy(false); } }
+  async function openGroup(group) {
+    setSelectedGroup(group); setSelectedPage(null); setPage("Group"); setCommunityComposer(""); setCommunityMedia(null);
+    try {
+      const [members, posts] = await Promise.all([listGroupMembers(group.$id), loadCommunityPosts("group_id", group.$id)]);
+      setGroupMembers(members); setGroupPosts(posts);
+    } catch (err) { setNotice(err.message || "Could not load group."); }
+  }
+  async function openPage(pageRow) {
+    setSelectedPage(pageRow); setSelectedGroup(null); setPage("Page"); setCommunityComposer(""); setCommunityMedia(null);
+    try { setPagePosts(await loadCommunityPosts("page_id", pageRow.$id)); setPageFollowers(await listPageFollowers(pageRow.$id)); }
+    catch (err) { setNotice(err.message || "Could not load page."); }
+  }
+  async function joinSelectedGroup() {
+    if (!selectedGroup) return;
+    try {
+      await joinGroup(user, selectedGroup);
+      setMyGroups(old => old.includes(selectedGroup.$id) ? old : [...old, selectedGroup.$id]);
+      const members = await listGroupMembers(selectedGroup.$id); setGroupMembers(members);
+      createNotification(selectedGroup.owner_id, user.$id, "group_join", (profile?.display_name || user.name || "Someone") + " joined your group " + selectedGroup.name + ".", selectedGroup.$id).catch(() => {});
+      setNotice("You joined the group.");
+    } catch (err) { setNotice(err.message || "Could not join group."); }
+  }
+  async function leaveSelectedGroup() {
+    if (!selectedGroup) return;
+    try {
+      await leaveGroup(user, selectedGroup);
+      setMyGroups(old => old.filter(id => id !== selectedGroup.$id));
+      setGroupMembers(await listGroupMembers(selectedGroup.$id)); setNotice("You left the group.");
+    } catch (err) { setNotice(err.message || "Could not leave group."); }
+  }
+  async function toggleSelectedPageFollow() {
+    if (!selectedPage) return;
+    try {
+      const followed = await togglePageFollow(user, selectedPage);
+      setPageFollows(old => followed ? [...old, selectedPage.$id] : old.filter(id => id !== selectedPage.$id));
+      setPageFollowers(await listPageFollowers(selectedPage.$id));
+      if (followed) createNotification(selectedPage.owner_id, user.$id, "page_follow", (profile?.display_name || user.name || "Someone") + " followed your page " + selectedPage.name + ".", selectedPage.$id).catch(() => {});
+    } catch (err) { setNotice(err.message || "Could not update page follow."); }
+  }
+  async function submitCommunityPost(e) {
+    e.preventDefault();
+    if (!communityComposer.trim() && !communityMedia) return;
+    try {
+      let context = {};
+      if (selectedGroup) {
+        if (!myGroups.includes(selectedGroup.$id)) return setNotice("Join this group before posting.");
+        context = { groupId: selectedGroup.$id, groupPermissions: await getGroupPostPermissions(selectedGroup, user.$id) };
+      } else if (selectedPage) {
+        if (selectedPage.owner_id !== user.$id) return setNotice("Only the page owner can publish posts.");
+        context = { pageId: selectedPage.$id, groupPermissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))] };
+      } else return;
+      const row = await publishPost(user, communityComposer, communityMedia, context);
+      const newPost = { ...row, author: profile?.display_name || user.name, author_avatar: profile?.avatar_url || "" };
+      if (selectedGroup) setGroupPosts(old => [newPost, ...old]); else setPagePosts(old => [newPost, ...old]);
+      setCommunityComposer(""); setCommunityMedia(null); setNotice("Your post was published.");
+    } catch (err) { setNotice(err.message || "Could not publish community post."); }
+  }
+  async function changeCommunityCover(file, type) {
+    const target = type === "group" ? selectedGroup : selectedPage;
+    if (!target || !file) return;
+    try {
+      const updated = await uploadCommunityImage(user, file, type, target.$id);
+      if (type === "group") { setSelectedGroup(updated); setGroups(old => old.map(x => x.$id === updated.$id ? updated : x)); }
+      else { setSelectedPage(updated); setPages(old => old.map(x => x.$id === updated.$id ? updated : x)); }
+      setNotice("Cover photo updated.");
+    } catch (err) { setNotice(err.message || "Could not update cover photo."); }
+  }
+  async function editCommunity(target, type) {
+    const name = window.prompt(type === "group" ? "Group name" : "Page name", target.name);
+    if (name === null || !name.trim()) return;
+    const description = window.prompt("Description", target.description || "");
+    if (description === null) return;
+    try {
+      const updated = type === "group" ? await updateGroup(target.$id, { name: name.trim(), description: description.trim() }) : await updatePage(target.$id, { name: name.trim(), description: description.trim() });
+      if (type === "group") { setSelectedGroup(updated); setGroups(old => old.map(x => x.$id === updated.$id ? updated : x)); }
+      else { setSelectedPage(updated); setPages(old => old.map(x => x.$id === updated.$id ? updated : x)); setMyPages(old => old.map(x => x.$id === updated.$id ? updated : x)); }
+      setNotice("Details updated.");
+    } catch (err) { setNotice(err.message || "Could not update details."); }
+  }
+  async function removeCommunity(target, type) {
+    if (!window.confirm(type === "group" ? "Delete this group and its posts permanently?" : "Delete this page and its posts permanently?")) return;
+    try {
+      if (type === "group") { await deleteGroup(target.$id); setGroups(old => old.filter(x => x.$id !== target.$id)); setMyGroups(old => old.filter(x => x !== target.$id)); setSelectedGroup(null); }
+      else { await deletePage(target.$id); setPages(old => old.filter(x => x.$id !== target.$id)); setMyPages(old => old.filter(x => x.$id !== target.$id)); setSelectedPage(null); }
+      setPage(type === "group" ? "Create Group" : "Create Page"); setNotice("Deleted successfully.");
+    } catch (err) { setNotice(err.message || "Could not delete."); }
+  }
   async function startChat(person) {
     if (!followers.includes(person.user_id)) { setNotice("Only people who follow you can chat with you."); return; }
     try {
