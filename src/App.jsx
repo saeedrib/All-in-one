@@ -87,7 +87,7 @@ export default function App() {
     let alive = true;
     if (!user) {
       setFeed([]); setProfile(null); setLiked([]); setFollowing([]); setFollowers([]); setNotifications([]); setPeople([]);
-      setConversations([]); setActiveConversation(null); setMessages([]);
+      setConversations([]); setActiveConversation(null); setMessages([]); setGroups([]); setPages([]); setGroupInvites([]); setPageFollows([]); setMyGroups([]); setMyPages([]);
       setFeedLoading(false);
       return () => { alive = false; };
     }
@@ -102,15 +102,23 @@ export default function App() {
       listFollowers(user.$id),
       listNotifications(user.$id),
       listMyGroups(user.$id),
-      listMyPages(user.$id)
-    ]).then(([p, posts, likes, follows, members, chats, followerRows, noticeRows, groups, pages]) => {
+      listMyPages(user.$id),
+      listGroups(),
+      listPages(),
+      listMyPageFollows(user.$id),
+      listMyGroupInvites(user.$id)
+    ]).then(([p, posts, likes, follows, members, chats, followerRows, noticeRows, myGroupRows, myPageRows, allGroups, allPages, pageFollowRows, invites]) => {
       if (!alive) return;
       setProfile(p);
       setProfileName(p.display_name || user.name || "");
       setProfileBio(p.bio || "");
       setProfileDetails({ location: p.location || "", website: p.website || "", work: p.work || "", education: p.education || "" });
-      setMyGroups(groups.map(m => m.group_id));
-      setMyPages(pages);
+      setMyGroups(myGroupRows.map(m => m.group_id));
+      setMyPages(myPageRows);
+      setGroups(allGroups);
+      setPages(allPages);
+      setPageFollows(pageFollowRows);
+      setGroupInvites(invites);
       setFeed(posts);
       setLiked(likes.map(x => x.post_id));
       setFollowing(follows.map(x => x.following_id));
@@ -118,9 +126,7 @@ export default function App() {
       setNotifications(noticeRows);
       setPeople(members);
       setConversations(chats);
-      Promise.all(posts.map(async post => [post.$id, await countLikes(post.$id).catch(() => 0)])).then(counts => {
-        if (alive) setLikeCounts(Object.fromEntries(counts));
-      });
+      countLikesForPosts(posts.map(post => post.$id)).then(counts => { if (alive) setLikeCounts(counts); }).catch(() => {});
     }).catch(err => { if (alive) setNotice(err.message || "Could not load account data."); })
       .finally(() => { if (alive) setFeedLoading(false); });
     return () => { alive = false; };
@@ -301,7 +307,7 @@ export default function App() {
   }
   async function openPage(pageRow) {
     setSelectedPage(pageRow); setSelectedGroup(null); setPage("Page"); setCommunityComposer(""); setCommunityMedia(null);
-    try { setPagePosts(await loadCommunityPosts("page_id", pageRow.$id)); setPageFollowers(await listPageFollowers(pageRow.$id)); }
+    try { const posts = await loadCommunityPosts("page_id", pageRow.$id); setPagePosts(posts); setPageFollowers(await listPageFollowersWithProfiles(pageRow.$id)); const [likes,counts] = await Promise.all([listMyLikes(user.$id),countLikesForPosts(posts.map(post => post.$id))]); setLiked(old => [...new Set([...old,...likes.filter(row => posts.some(post => post.$id === row.post_id)).map(row => row.post_id)])]); setLikeCounts(old => ({...old,...counts})); }
     catch (err) { setNotice(err.message || "Could not load page."); }
   }
   async function sendGroupInvite() {
