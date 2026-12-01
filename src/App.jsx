@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Heart, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
 import { ID } from "appwrite";
-import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role } from "./lib/appwrite";
+import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role, inviteToGroup, listMyGroupInvites, respondToGroupInvite, listPageFollowersWithProfiles } from "./lib/appwrite";
 
 function Avatar({ name = "Member", url, size = "" }) {
   const initial = (name || "M").trim().slice(0, 1).toUpperCase();
@@ -70,6 +70,8 @@ export default function App() {
   const [groupPosts, setGroupPosts] = useState([]);
   const [pagePosts, setPagePosts] = useState([]);
   const [pageFollowers, setPageFollowers] = useState([]);
+  const [groupInvites, setGroupInvites] = useState([]);
+  const [inviteTargetId, setInviteTargetId] = useState("");
   const [communityComposer, setCommunityComposer] = useState("");
   const [communityMedia, setCommunityMedia] = useState(null);
   const [editingProfile, setEditingProfile] = useState(false);
@@ -195,7 +197,7 @@ export default function App() {
       const yes = await toggleLike(user, postId);
       setLiked(old => yes ? [...old, postId] : old.filter(id => id !== postId));
       setLikeCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) + (yes ? 1 : -1)) }));
-      if (yes) { const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "like", (profile?.display_name || user.name || "Someone") + " liked your post.", postId).catch(() => {}); }
+      if (yes) { const target = [...feed,...groupPosts,...pagePosts].find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "like", (profile?.display_name || user.name || "Someone") + " liked your post.", postId).catch(() => {}); }
     } catch (err) { setNotice(err.message || "Like bai yi aiki ba."); }
   }
   async function toggleComments(postId) {
@@ -213,7 +215,7 @@ export default function App() {
     try {
       const row = await addComment(user, postId, content);
       setCommentsByPost(old => ({ ...old, [postId]: [...(old[postId] || []), { ...row, author: profile?.display_name || user.name }] }));
-      const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "comment", (profile?.display_name || user.name || "Someone") + " commented on your post.", postId).catch(() => {});
+      const target = [...feed,...groupPosts,...pagePosts].find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "comment", (profile?.display_name || user.name || "Someone") + " commented on your post.", postId).catch(() => {});
       setCommentDrafts(old => ({ ...old, [postId]: "" }));
     } catch (err) { setNotice(err.message || "Could not post comment."); }
   }
@@ -237,7 +239,7 @@ export default function App() {
     if (value === null || value.trim() === (post.content || "").trim()) return;
     try {
       await updatePost(post.$id, value);
-      setFeed(old => old.map(x => x.$id === post.$id ? { ...x, content: value.trim() } : x));
+      setFeed(old => old.map(x => x.$id === post.$id ? { ...x, content: value.trim() } : x)); setGroupPosts(old => old.map(x => x.$id === post.$id ? { ...x, content: value.trim() } : x)); setPagePosts(old => old.map(x => x.$id === post.$id ? { ...x, content: value.trim() } : x));
       setNotice("Your post was updated.");
     } catch (err) { setNotice("Could not edit post."); }
   }
@@ -245,7 +247,7 @@ export default function App() {
     if (!window.confirm("Delete this post permanently?")) return;
     try {
       await deletePost(post.$id);
-      setFeed(old => old.filter(x => x.$id !== post.$id));
+      setFeed(old => old.filter(x => x.$id !== post.$id)); setGroupPosts(old => old.filter(x => x.$id !== post.$id)); setPagePosts(old => old.filter(x => x.$id !== post.$id));
       setNotice("Post deleted.");
     } catch (err) { setNotice("Could not delete post."); }
   }
@@ -293,12 +295,21 @@ export default function App() {
     try {
       const [members, posts] = await Promise.all([listGroupMembers(group.$id), loadCommunityPosts("group_id", group.$id)]);
       setGroupMembers(members); setGroupPosts(posts);
+      const [likes, counts] = await Promise.all([listMyLikes(user.$id), countLikesForPosts(posts.map(post => post.$id))]);
+      setLiked(old => [...new Set([...old, ...likes.filter(row => posts.some(post => post.$id === row.post_id)).map(row => row.post_id)])]); setLikeCounts(old => ({...old,...counts}));
     } catch (err) { setNotice(err.message || "Could not load group."); }
   }
   async function openPage(pageRow) {
     setSelectedPage(pageRow); setSelectedGroup(null); setPage("Page"); setCommunityComposer(""); setCommunityMedia(null);
     try { setPagePosts(await loadCommunityPosts("page_id", pageRow.$id)); setPageFollowers(await listPageFollowers(pageRow.$id)); }
     catch (err) { setNotice(err.message || "Could not load page."); }
+  }
+  async function sendGroupInvite() {
+    if (!selectedGroup || !inviteTargetId) return;
+    try { await inviteToGroup(user, selectedGroup, inviteTargetId); const person = people.find(p => p.user_id === inviteTargetId); createNotification(inviteTargetId,user.$id,"group_invite","You were invited to join " + selectedGroup.name + ".",selectedGroup.$id).catch(()=>{}); setInviteTargetId(""); setNotice("Invitation sent to " + (person?.display_name || "member") + "."); } catch(err) { setNotice(err.message || "Could not send invitation."); }
+  }
+  async function answerGroupInvite(invite, accept) {
+    try { const group = await respondToGroupInvite(user, invite, accept); setGroupInvites(old => old.filter(item => item.$id !== invite.$id)); if (accept) { setMyGroups(old => [...new Set([...old, group.$id])]); setGroups(old => old.some(item => item.$id === group.$id) ? old : [group,...old]); await openGroup(group); } setNotice(accept ? "You joined the group." : "Invitation declined."); } catch(err) { setNotice(err.message || "Could not update invitation."); }
   }
   async function joinGroupFromCard(group) { try { await joinGroup(user, group); setMyGroups(old => old.includes(group.$id) ? old : [...old, group.$id]); setNotice("You joined the group."); } catch (err) { setNotice(err.message || "Could not join group."); } }
   async function joinSelectedGroup() {
@@ -324,7 +335,7 @@ export default function App() {
     try {
       const followed = await togglePageFollow(user, selectedPage);
       setPageFollows(old => followed ? [...old, selectedPage.$id] : old.filter(id => id !== selectedPage.$id));
-      setPageFollowers(await listPageFollowers(selectedPage.$id));
+      setPageFollowers(await listPageFollowersWithProfiles(selectedPage.$id));
       if (followed) createNotification(selectedPage.owner_id, user.$id, "page_follow", (profile?.display_name || user.name || "Someone") + " followed your page " + selectedPage.name + ".", selectedPage.$id).catch(() => {});
     } catch (err) { setNotice(err.message || "Could not update page follow."); }
   }
