@@ -368,8 +368,8 @@ export default function App() {
     if (!target || !file) return;
     try {
       const updated = await uploadCommunityImage(user, file, type, target.$id);
-      if (type === "group") { setSelectedGroup(updated); setGroups(old => old.map(x => x.$id === updated.$id ? updated : x)); }
-      else { setSelectedPage(updated); setPages(old => old.map(x => x.$id === updated.$id ? updated : x)); }
+      if (type.startsWith("group")) { setSelectedGroup(updated); setGroups(old => old.map(x => x.$id === updated.$id ? updated : x)); }
+      else { setSelectedPage(updated); setPages(old => old.map(x => x.$id === updated.$id ? updated : x)); setMyPages(old => old.map(x => x.$id === updated.$id ? updated : x)); }
       setNotice("Cover photo updated.");
     } catch (err) { setNotice(err.message || "Could not update cover photo."); }
   }
@@ -567,7 +567,7 @@ export default function App() {
         <button className="outline community-back" onClick={() => setPage("Create Group")}><ArrowLeft size={16}/> Groups</button>
         {selectedGroup.owner_id === user.$id && <label className="cover-upload">Change cover<input type="file" accept="image/*" hidden onChange={e => changeCommunityCover(e.target.files?.[0],"group")}/></label>}
       </div>
-      <div className="community-detail-head card"><div><span className="eyebrow">{selectedGroup.privacy === "private" ? "PRIVATE GROUP" : "PUBLIC GROUP"}</span><h1>{selectedGroup.name}</h1><p>{selectedGroup.description}</p><small>{groupMembers.length} members</small></div>
+      <div className="community-detail-head card"><div className="community-title-row">{selectedGroup.avatar_url && <img className="community-avatar" src={selectedGroup.avatar_url} alt="Group profile"/>}<div><span className="eyebrow">{selectedGroup.privacy === "private" ? "PRIVATE GROUP" : "PUBLIC GROUP"}</span><h1>{selectedGroup.name}</h1></div></div><div className="community-description"><p>{selectedGroup.description}</p><small>{groupMembers.length} members</small></div><div className="community-detail-head-actions"><p>{selectedGroup.description}</p><small>{groupMembers.length} members</small></div>
         <div className="community-detail-actions">{selectedGroup.owner_id === user.$id ? <><button className="outline" onClick={() => editCommunity(selectedGroup,"group")}>Edit group</button><button className="outline danger" onClick={() => removeCommunity(selectedGroup,"group")}>Delete</button></> : myGroups.includes(selectedGroup.$id) ? <button className="outline" onClick={leaveSelectedGroup}>Leave group</button> : selectedGroup.privacy !== "private" && <button className="primary" onClick={joinSelectedGroup}>Join group</button>}</div>
       </div>
       {(selectedGroup.owner_id === user.$id || groupMembers.some(member => member.user_id === user.$id && member.role === "admin")) && <div className="group-invite-tools card"><b>Invite people</b><select aria-label="Select a member to invite" value={inviteTargetId} onChange={e => setInviteTargetId(e.target.value)}><option value="">Choose a person…</option>{people.filter(person => person.user_id !== user.$id && !groupMembers.some(member => member.user_id === person.user_id)).map(person => <option key={person.user_id} value={person.user_id}>{person.display_name || "Member"}</option>)}</select><button className="primary" disabled={!inviteTargetId} onClick={sendGroupInvite}>Send invitation</button></div>}
@@ -580,7 +580,7 @@ export default function App() {
         <button className="outline community-back" onClick={() => setPage("Create Page")}><ArrowLeft size={16}/> Pages</button>
         {selectedPage.owner_id === user.$id && <label className="cover-upload">Change cover<input type="file" accept="image/*" hidden onChange={e => changeCommunityCover(e.target.files?.[0],"page")}/></label>}
       </div>
-      <div className="community-detail-head card"><div><span className="eyebrow">{selectedPage.category || "COMMUNITY PAGE"}</span><h1>{selectedPage.name}</h1><p>{selectedPage.description}</p><small>{pageFollowers.length} followers</small></div>
+      <div className="community-detail-head card"><div className="community-title-row">{selectedPage.profile_image_url && <img className="community-avatar" src={selectedPage.profile_image_url} alt="Page profile"/>}<div><span className="eyebrow">{selectedPage.category || "COMMUNITY PAGE"}</span><h1>{selectedPage.name}</h1></div></div><div className="community-description"><p>{selectedPage.description}</p><small>{pageFollowers.length} followers</small></div>
         <div className="community-detail-actions">{selectedPage.owner_id === user.$id ? <><button className="outline" onClick={() => editCommunity(selectedPage,"page")}>Edit page</button><button className="outline danger" onClick={() => removeCommunity(selectedPage,"page")}>Delete</button></> : <button className={pageFollows.includes(selectedPage.$id) ? "outline" : "primary"} onClick={toggleSelectedPageFollow}>{pageFollows.includes(selectedPage.$id) ? "Following" : "Follow page"}</button>}</div>
       </div>
       {selectedPage.owner_id === user.$id && <form className="community-composer card" onSubmit={submitCommunityPost}><Avatar name={profile?.display_name || user.name} url={profile?.avatar_url}/><div><textarea placeholder="Write an update for your page…" value={communityComposer} onChange={e => setCommunityComposer(e.target.value)}/>{communityMedia && <small>{communityMedia.name}</small>}<div className="community-compose-actions"><label><ImagePlus size={18}/> Photo / Video<input type="file" accept="image/*,video/*" hidden onChange={e => setCommunityMedia(e.target.files?.[0] || null)}/></label><button className="primary" disabled={!communityComposer.trim() && !communityMedia}>Publish</button></div></div></form>}
