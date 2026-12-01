@@ -5,7 +5,7 @@ import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensurePro
 
 function Avatar({ name = "Member", url, size = "" }) {
   const initial = (name || "M").trim().slice(0, 1).toUpperCase();
-  return <div className={"avatar " + size}>{url ? <img src={url} alt="" /> : initial}</div>;
+  return <div className={"avatar " + size}>{url ? <img src={url} alt="" loading="lazy" decoding="async" /> : initial}</div>;
 }
 function ago(value) {
   const seconds = Math.max(1, Math.floor((Date.now() - new Date(value || Date.now()).getTime()) / 1000));
