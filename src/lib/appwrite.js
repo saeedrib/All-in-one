@@ -398,7 +398,7 @@ export async function uploadCommunityImage(user, file, type, rowId) {
 export async function inviteToGroup(user, group, targetUserId) {
   if (!targetUserId || targetUserId === user.$id) throw new Error("Choose another member.");
   const membership = await tables.listRows({ databaseId, tableId: "group_members", queries: [Query.equal("group_id", group.$id), Query.equal("user_id", user.$id), Query.limit(1)] });
-  if (group.owner_id !== user.$id && membership.rows?.[0]?.role !== "admin") throw new Error("Only group admins can invite members.");
+  if (group.owner_id !== user.$id) throw new Error("Only the group owner can invite members.");
   const existing = await tables.listRows({ databaseId, tableId: "group_invites", queries: [Query.equal("group_id", group.$id), Query.equal("invited_user_id", targetUserId), Query.equal("status", "pending"), Query.limit(1)] });
   if (existing.rows?.[0]) throw new Error("This member already has a pending invitation.");
   const permissions = [...(group.$permissions || []), Permission.read(Role.user(targetUserId))];
