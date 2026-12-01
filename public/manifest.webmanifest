@@ -3,8 +3,11 @@
   "short_name": "All In One",
   "description": "Connect, share and discover.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#f7f9fc",
   "theme_color": "#f7f9fc",
-  "icons": []
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
 }
