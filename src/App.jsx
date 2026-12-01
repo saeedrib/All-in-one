@@ -64,7 +64,7 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     if (!user) {
-      setFeed([]); setProfile(null); setLiked([]); setFollowing([]); setPeople([]);
+      setFeed([]); setProfile(null); setLiked([]); setFollowing([]); setFollowers([]); setNotifications([]); setPeople([]);
       setConversations([]); setActiveConversation(null); setMessages([]);
       setFeedLoading(false);
       return () => { alive = false; };
@@ -76,7 +76,9 @@ export default function App() {
       listMyLikes(user.$id),
       listMyFollows(user.$id),
       listPeople(user.$id),
-      listConversations(user.$id)
+      listConversations(user.$id),
+      listFollowers(user.$id),
+      listNotifications(user.$id)
     ]).then(([p, posts, likes, follows, members, chats, followerRows, noticeRows]) => {
       if (!alive) return;
       setProfile(p);
@@ -85,6 +87,8 @@ export default function App() {
       setFeed(posts);
       setLiked(likes.map(x => x.post_id));
       setFollowing(follows.map(x => x.following_id));
+      setFollowers(followerRows.map(x => x.follower_id));
+      setNotifications(noticeRows);
       setPeople(members);
       setConversations(chats);
       Promise.all(posts.map(async post => [post.$id, await countLikes(post.$id).catch(() => 0)])).then(counts => {
@@ -114,7 +118,8 @@ export default function App() {
 
   const searchedPeople = useMemo(() => people.filter(p => (p.display_name || "").toLowerCase().includes(search.toLowerCase())), [people, search]);
   const myPosts = useMemo(() => feed.filter(p => p.user_id === user?.$id), [feed, user]);
-  const followedPeople = useMemo(() => people.filter(p => following.includes(p.user_id)), [people, following]);\n  const friendPeople = useMemo(() => people.filter(p => following.includes(p.user_id) && followers.includes(p.user_id)), [people, following, followers]);
+  const followedPeople = useMemo(() => people.filter(p => following.includes(p.user_id)), [people, following]);
+  const friendPeople = useMemo(() => people.filter(p => following.includes(p.user_id) && followers.includes(p.user_id)), [people, following, followers]);
 
   function openAuth(mode = "login") {
     setAuthMode(mode); setAuthError(""); setAuthOpen(true);
@@ -142,7 +147,8 @@ export default function App() {
     try {
       const yes = await toggleLike(user, postId);
       setLiked(old => yes ? [...old, postId] : old.filter(id => id !== postId));
-      setLikeCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) + (yes ? 1 : -1)) }));\n      if (yes) { const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "like", (profile?.display_name || user.name || "Someone") + " ya yi like a post dinka.", postId).catch(() => {}); }
+      setLikeCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) + (yes ? 1 : -1)) }));
+      if (yes) { const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "like", (profile?.display_name || user.name || "Someone") + " ya yi like a post dinka.", postId).catch(() => {}); }
     } catch (err) { setNotice(err.message || "Like bai yi aiki ba."); }
   }
   async function toggleComments(postId) {
@@ -159,7 +165,8 @@ export default function App() {
     if (!content) return;
     try {
       const row = await addComment(user, postId, content);
-      setCommentsByPost(old => ({ ...old, [postId]: [...(old[postId] || []), { ...row, author: profile?.display_name || user.name }] }));\n      const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "comment", (profile?.display_name || user.name || "Someone") + " yayi comment a post dinka.", postId).catch(() => {});
+      setCommentsByPost(old => ({ ...old, [postId]: [...(old[postId] || []), { ...row, author: profile?.display_name || user.name }] }));
+      const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "comment", (profile?.display_name || user.name || "Someone") + " yayi comment a post dinka.", postId).catch(() => {});
       setCommentDrafts(old => ({ ...old, [postId]: "" }));
     } catch (err) { setNotice(err.message || "Ba a aika comment ba."); }
   }
@@ -215,7 +222,8 @@ export default function App() {
   async function followPerson(targetId) {
     try {
       const yes = await toggleFollow(user, targetId);
-      setFollowing(old => yes ? [...old, targetId] : old.filter(id => id !== targetId));\n      if (yes) createNotification(targetId, user.$id, "follow", (profile?.display_name || user.name || "Someone") + " ya fara following dinka.", "").catch(() => {});
+      setFollowing(old => yes ? [...old, targetId] : old.filter(id => id !== targetId));
+      if (yes) createNotification(targetId, user.$id, "follow", (profile?.display_name || user.name || "Someone") + " ya fara following dinka.", "").catch(() => {});
     } catch (err) { setNotice("Ba a iya sabunta follow ba."); }
   }
   async function saveProfile(e) {
