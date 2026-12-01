@@ -44,8 +44,17 @@ export default function App() {
   useEffect(() => { getCurrentUser().then(u => { if (u) setUser(u); }); }, []);
   useEffect(() => { if (user && isConfigured) { ensureProfile(user).catch(() => {}); listMyLikes(user.$id).then(rows => setLiked(rows.map(row => row.post_id))).catch(() => {}); listMyFollows(user.$id).then(rows => setFollowing(rows.map(row => row.following_id))).catch(() => {}); listPeople(user.$id).then(setPeople).catch(() => {}); } else if (isConfigured) { listPeople("").then(setPeople).catch(() => {}); } }, [user]);
   useEffect(() => {
-    if (!isConfigured) return;
-    loadFeed().then(async rows => { if (rows.length) { setFeed(rows); const counts = await Promise.all(rows.map(async row => [row.$id, await countLikes(row.$id).catch(() => 0)])); setLikeCounts(Object.fromEntries(counts)); } }).catch(() => setNotice("Feed is in preview mode. Check Appwrite permissions."));
+    let active = true;
+    setFeedLoading(true);
+    loadFeed().then(async rows => {
+      if (!active) return;
+      setFeed(rows);
+      const counts = await Promise.all(rows.map(async row => [row.$id, await countLikes(row.$id).catch(() => 0)]));
+      if (active) setLikeCounts(Object.fromEntries(counts));
+    }).catch(() => {
+      if (active) { setFeed([]); setNotice("The public feed could not load. Please refresh in a moment."); }
+    }).finally(() => { if (active) setFeedLoading(false); });
+    return () => { active = false; };
   }, [user]);
 
   const visibleFeed = useMemo(() => feed.filter(p => (p.content || "").toLowerCase().includes(search.toLowerCase()) || (p.author || "").toLowerCase().includes(search.toLowerCase())), [feed, search]);
