@@ -123,7 +123,7 @@ export default function App() {
           setMessages(rows);
           rows.filter(m => m.recipient_id === user.$id && !m.is_read).forEach(m => markMessageRead(m.$id).catch(() => {}));
         }
-      } catch (err) { if (alive) setNotice("Chat bai samu damar loda sakonni ba."); }
+      } catch (err) { if (alive) setNotice("Could not load messages."); }
     };
     refresh();
     const poll = setInterval(refresh, 5000);
@@ -184,7 +184,7 @@ export default function App() {
     setOpenComments(old => ({ ...old, [postId]: opening }));
     if (opening && !commentsByPost[postId]) {
       try { const rows = await listComments(postId); setCommentsByPost(old => ({ ...old, [postId]: rows })); }
-      catch (err) { setNotice("Ba a iya loda comments ba."); }
+      catch (err) { setNotice("Could not load comments."); }
     }
   }
   async function submitComment(e, postId) {
@@ -204,14 +204,14 @@ export default function App() {
     try {
       await updateComment(comment.$id, value);
       setCommentsByPost(old => Object.fromEntries(Object.entries(old).map(([id, rows]) => [id, rows.map(row => row.$id === comment.$id ? { ...row, content: value.trim() } : row)])));
-    } catch (err) { setNotice("Ba a iya gyara comment ba."); }
+    } catch (err) { setNotice("Could not edit comment."); }
   }
   async function removeComment(comment, postId) {
     if (!window.confirm("Kana son goge wannan comment?")) return;
     try {
       await deleteComment(comment.$id);
       setCommentsByPost(old => ({ ...old, [postId]: (old[postId] || []).filter(x => x.$id !== comment.$id) }));
-    } catch (err) { setNotice("Ba a iya goge comment ba."); }
+    } catch (err) { setNotice("Could not delete comment."); }
   }
   async function editMyPost(post) {
     const value = window.prompt("Gyara rubutun post:", post.content || "");
@@ -219,16 +219,16 @@ export default function App() {
     try {
       await updatePost(post.$id, value);
       setFeed(old => old.map(x => x.$id === post.$id ? { ...x, content: value.trim() } : x));
-      setNotice("An gyara post dinka.");
-    } catch (err) { setNotice("Ba a iya gyara post ba."); }
+      setNotice("Your post was updated.");
+    } catch (err) { setNotice("Could not edit post."); }
   }
   async function removeMyPost(post) {
     if (!window.confirm("Kana son goge wannan post gaba daya?")) return;
     try {
       await deletePost(post.$id);
       setFeed(old => old.filter(x => x.$id !== post.$id));
-      setNotice("An goge post.");
-    } catch (err) { setNotice("Ba a iya goge post ba."); }
+      setNotice("Post deleted.");
+    } catch (err) { setNotice("Could not delete post."); }
   }
   async function submitPost(e) {
     e.preventDefault();
@@ -237,7 +237,7 @@ export default function App() {
     try {
       const row = await publishPost(user, composer, media);
       setFeed(old => [{ ...row, author: profile?.display_name || user.name || user.email }, ...old]);
-      setComposer(""); setMedia(null); setPage("Home"); setNotice("An wallafa post dinka.");
+      setComposer(""); setMedia(null); setPage("Home"); setNotice("Your post was published.");
     } catch (err) { setNotice(err.message || "Ba a iya wallafa post ba. Duba Appwrite Storage permissions."); }
     finally { setBusy(false); }
   }
@@ -252,14 +252,14 @@ export default function App() {
       const yes = await toggleFollow(user, targetId);
       setFollowing(old => yes ? [...old, targetId] : old.filter(id => id !== targetId));
       if (yes) createNotification(targetId, user.$id, "follow", (profile?.display_name || user.name || "Someone") + " ya fara following dinka.", "").catch(() => {});
-    } catch (err) { setNotice("Ba a iya sabunta follow ba."); }
+    } catch (err) { setNotice("Could not update follow status."); }
   }
   async function saveProfile(e) {
     e.preventDefault();
     try {
       const updated = await updateProfile(user, { display_name: profileName, bio: profileBio, ...profileDetails });
-      setProfile(updated); setEditingProfile(false); setNotice("An sabunta profile.");
-    } catch (err) { setNotice("Ba a iya sabunta profile ba."); }
+      setProfile(updated); setEditingProfile(false); setNotice("Profile updated.");
+    } catch (err) { setNotice("Could not update profile."); }
   }
   async function handleProfileImage(file, kind) {
     if (!file) return;
@@ -305,7 +305,7 @@ export default function App() {
     <div className="layout">
       <aside className="sidebar">
         <nav className="side-links">{nav.map(({name,icon:Icon}) => <button key={name} className={page === name ? "side-link active" : "side-link"} onClick={() => setPage(name)}><Icon size={20}/>{name}</button>)}</nav>
-        {user && <div className="side-card"><div className="side-card-icon"><Users size={20}/></div><b>Community</b><p>Ka haɗu da mutane, ka raba ra'ayoyi, ka tattauna.</p><button className="text-button" onClick={() => setPage("Friends")}>Duba abokai →</button></div>}
+        {user && <div className="side-card"><div className="side-card-icon"><Users size={20}/></div><b>Community</b><p>Connect with people, share ideas and have conversations.</p><button className="text-button" onClick={() => setPage("Friends")}>View friends →</button></div>}
         <div className="side-footer">All In One · Connect better</div>
       </aside>
 
@@ -313,41 +313,41 @@ export default function App() {
         {guestLock ? <section className="guest-wall card"><div className="guest-wall-icon"><UserRound size={30}/></div><span className="eyebrow">ALL IN ONE COMMUNITY</span><h1>Ka shiga domin ka ci gaba</h1><p>Yi register ko login domin ganin posts, yin comment, like, abota da chat da sauran mutane.</p><div className="guest-wall-actions"><button className="primary" onClick={() => openAuth("signup")}>Create account</button><button className="outline" onClick={() => openAuth("login")}>Log in</button></div></section> : null}
 
         {!guestLock && page === "Home" && <section className="page-feed">
-          <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Home</h1><p>Sabbin abubuwan da al'umma ta wallafa.</p></div><button className="primary small" onClick={() => setPage("Create")}><Plus size={17}/> Create post</button></div>
-          {feedLoading ? <div className="loading-feed card">Ana loda posts…</div> : feed.length ? <div className="feed-list">{feed.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onLike={handleLike} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)} onOpenPhoto={setLightbox}/>)}</div> : <div className="empty card"><MessageCircle size={30}/><b>Babu post tukuna</b><p>Ka fara da wallafa abu na farko.</p><button className="primary" onClick={() => setPage("Create")}>Wallafa post</button></div>}
+          <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Home</h1><p>See the latest posts from your community.</p></div><button className="primary small" onClick={() => setPage("Create")}><Plus size={17}/> Create post</button></div>
+          {feedLoading ? <div className="loading-feed card">Loading posts…</div> : feed.length ? <div className="feed-list">{feed.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onLike={handleLike} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)} onOpenPhoto={setLightbox}/>)}</div> : <div className="empty card"><MessageCircle size={30}/><b>No posts yet</b><p>Be the first to share a post.</p><button className="primary" onClick={() => setPage("Create")}>Create a post</button></div>}
         </section>}
 
         {!guestLock && page === "Friends" && <section className="friends-page">
-          <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Friends</h1><p>Abokanka da mutanen da za ka iya haɗuwa da su.</p></div></div>
+          <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Friends</h1><p>People you follow and people you may know.</p></div></div>
           <div className="people-switch" role="tablist" aria-label="Friends and discover"><button className={peopleMode === "My Friends" ? "active" : ""} onClick={() => setPeopleMode("My Friends")}>My Friends</button><button className={peopleMode === "Discover People" ? "active" : ""} onClick={() => setPeopleMode("Discover People")}>Discover People</button></div>
-          {peopleMode === "Discover People" ? <><div className="explore-search"><Search size={19}/><input aria-label="Search people" placeholder="Search people…" value={search} onChange={e => setSearch(e.target.value)}/></div>{searchedPeople.length ? <div className="people-grid">{searchedPeople.map(person => <PersonCard key={person.$id} person={person} following={following.includes(person.user_id)} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={28}/><b>Ba a samu mutum ba</b><p>Ka gwada wani suna.</p></div>}</> : friendPeople.length ? <div className="people-grid">{friendPeople.map(person => <PersonCard key={person.$id} person={person} following={true} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={30}/><b>Ba ka da abokai tukuna</b><p>Ka bi mutane, su ma su bi ka domin ku zama abokai.</p><button className="primary" onClick={() => setPeopleMode("Discover People")}>Discover People</button></div>}
+          {peopleMode === "Discover People" ? <><div className="explore-search"><Search size={19}/><input aria-label="Search people" placeholder="Search people…" value={search} onChange={e => setSearch(e.target.value)}/></div>{searchedPeople.length ? <div className="people-grid">{searchedPeople.map(person => <PersonCard key={person.$id} person={person} following={following.includes(person.user_id)} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={28}/><b>No people found</b><p>Try another name.</p></div>}</> : friendPeople.length ? <div className="people-grid">{friendPeople.map(person => <PersonCard key={person.$id} person={person} following={true} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={30}/><b>No friends yet</b><p>Follow people and connect with them.</p><button className="primary" onClick={() => setPeopleMode("Discover People")}>Discover People</button></div>}
         </section>}
 
         {!guestLock && page === "Create" && <section className="create-page">
-          <div className="page-heading"><div><span className="eyebrow">SHARE A MOMENT</span><h1>Create post</h1><p>Ka raba tunaninka da al'umma.</p></div></div>
+          <div className="page-heading"><div><span className="eyebrow">SHARE A MOMENT</span><h1>Create post</h1><p>Share your thoughts with the community.</p></div></div>
           <form className="create-composer card" onSubmit={submitPost}>
-            <div className="composer-top"><Avatar name={profile?.display_name || user.name}/><div className="composer-field"><b>{profile?.display_name || user.name}</b><textarea aria-label="Write a post" placeholder="Me ke ranka? Raba shi da al'umma…" value={composer} onChange={e => setComposer(e.target.value)} rows="6"/></div></div>
+            <div className="composer-top"><Avatar name={profile?.display_name || user.name}/><div className="composer-field"><b>{profile?.display_name || user.name}</b><textarea aria-label="Write a post" placeholder="What's on your mind? Share it with the community…" value={composer} onChange={e => setComposer(e.target.value)} rows="6"/></div></div>
             {media && <div className="selected-file">{media.name}<button type="button" onClick={() => setMedia(null)} aria-label="Remove file"><X size={16}/></button></div>}
             <div className="create-tools"><label aria-label="Add photo or video"><ImagePlus size={23}/><span>Photo / Video</span><input type="file" accept="image/*,video/*" hidden onChange={e => setMedia(e.target.files?.[0] || null)}/></label></div>
-            <button type="submit" className="primary create-submit" disabled={busy || (!composer.trim() && !media)}>{busy ? "Ana wallafawa…" : "Post"}</button>
+            <button type="submit" className="primary create-submit" disabled={busy || (!composer.trim() && !media)}>{busy ? "Publishing…" : "Post"}</button>
           </form>
         </section>}
 
         {!guestLock && page === "Profile" && <section className="profile-page">
-          <div className="profile-cover"><span>All In One</span></div>
+          <div className="profile-cover" style={profile?.cover_url ? { backgroundImage: `url(${profile.cover_url})` } : {}}><label className="cover-upload">Change cover photo<input type="file" accept="image/*" hidden onChange={e => handleProfileImage(e.target.files?.[0], "cover")}/></label></div>
           <div className="profile-summary card">
-            <Avatar name={profile?.display_name || user.name} size="xl"/>
+            <div className="profile-avatar-wrap"><Avatar name={profile?.display_name || user.name} url={profile?.avatar_url} size="xl"/><label className="avatar-upload" title="Change profile picture"><ImagePlus size={16}/><input type="file" accept="image/*" hidden onChange={e => handleProfileImage(e.target.files?.[0], "avatar")}/></label></div>
             <div className="profile-actions"><button className="outline" onClick={() => setEditingProfile(!editingProfile)}><Edit3 size={15}/> {editingProfile ? "Cancel" : "Edit profile"}</button></div>
-            <h1>{profile?.display_name || user.name || "Member"}</h1><p className="profile-bio">{profile?.bio || "Barka da zuwa profile dina na All In One."}</p>
-            <div className="profile-counts"><span><b>{myPosts.length}</b> posts</span><span><b>{friendPeople.length}</b> friends</span></div>
-            {editingProfile && <form className="profile-edit-form" onSubmit={saveProfile}><label>Display name<input value={profileName} onChange={e => setProfileName(e.target.value)} required/></label><label>Bio<textarea value={profileBio} onChange={e => setProfileBio(e.target.value)} rows="3" maxLength="160"/></label><button className="primary">Save profile</button></form>}
+            <h1>{profile?.display_name || user.name || "Member"}</h1><p className="profile-bio">{profile?.bio || "Welcome to my All In One profile."}</p>
+            <div className="profile-counts"><span><b>{myPosts.length}</b> posts</span><span><b>{friendPeople.length}</b> friends</span></div><div className="profile-details">{profile?.work && <span>Work: {profile.work}</span>}{profile?.education && <span>Education: {profile.education}</span>}{profile?.location && <span>Lives in {profile.location}</span>}{profile?.website && <a href={profile.website.startsWith("http") ? profile.website : `https://${profile.website}`} target="_blank" rel="noreferrer">{profile.website}</a>}</div>
+            {editingProfile && <form className="profile-edit-form" onSubmit={saveProfile}><label>Display name<input value={profileName} onChange={e => setProfileName(e.target.value)} required/></label><label>Bio<textarea value={profileBio} onChange={e => setProfileBio(e.target.value)} rows="3" maxLength="160"/></label><label>Location<input value={profileDetails.location} onChange={e => setProfileDetails(v => ({...v,location:e.target.value}))}/></label><label>Website<input value={profileDetails.website} onChange={e => setProfileDetails(v => ({...v,website:e.target.value}))}/></label><label>Work<input value={profileDetails.work} onChange={e => setProfileDetails(v => ({...v,work:e.target.value}))}/></label><label>Education<input value={profileDetails.education} onChange={e => setProfileDetails(v => ({...v,education:e.target.value}))}/></label><button className="primary">Save profile</button></form>}
           </div>
           <div className="profile-tabs"><button className={profileTab === "Posts" ? "active" : ""} onClick={() => setProfileTab("Posts")}>Posts</button><button className={profileTab === "Replies" ? "active" : ""} onClick={() => setProfileTab("Replies")}>Replies</button></div>
-          {profileTab === "Posts" ? <div className="feed-list">{myPosts.length ? myPosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onLike={handleLike} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)} onOpenPhoto={setLightbox}/>) : <div className="empty card"><b>Babu post a profile dinka</b><p>Posts da ka wallafa za su bayyana a nan.</p></div>}</div> : <div className="empty card"><b>Babu replies tukuna</b><p>Comments da ka yi za su bayyana nan gaba.</p></div>}
+          {profileTab === "Posts" ? <div className="feed-list">{myPosts.length ? myPosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onLike={handleLike} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)} onOpenPhoto={setLightbox}/>) : <div className="empty card"><b>No posts on your profile</b><p>Posts you share will appear here.</p></div>}</div> : <div className="empty card"><b>No replies yet</b><p>Your comments will appear here.</p></div>}
         </section>}
 
         {!guestLock && page === "Chat" && <section className="chat-page">
-          <div className="page-heading"><div><span className="eyebrow">PRIVATE MESSAGES</span><h1>Chat</h1><p>Saƙonni kai tsaye tsakanin mambobi.</p></div></div>
+          <div className="page-heading"><div><span className="eyebrow">PRIVATE MESSAGES</span><h1>Chat</h1><p>Direct messages between members.</p></div></div>
           <div className={chatMobileOpen && activeConversation ? "chat-layout card mobile-chat-open" : "chat-layout card"}>
             <div className="chat-list">
               <div className="chat-list-title">Conversations</div>
@@ -356,26 +356,26 @@ export default function App() {
               {chatEligiblePeople.slice(0, 100).map(person => <button key={person.$id} className="chat-person" onClick={() => startChat(person)}><Avatar name={person.display_name}/><span><b>{person.display_name || "Member"}</b><small>Send a message</small></span><MessageCircle size={16}/></button>)}
             </div>
             <div className="chat-window">
-              {activeConversation && chatTarget ? <><div className="chat-window-head"><button className="chat-back" onClick={() => setChatMobileOpen(false)}><ArrowLeft size={19}/></button><Avatar name={chatTarget.display_name}/><b>{chatTarget.display_name || "Member"}</b></div><div className="message-list">{messages.map(m => <div key={m.$id} className={m.sender_id === user.$id ? "message-bubble mine" : "message-bubble"}><p>{m.content}</p><small>{ago(m.created_at || m.$createdAt)} {m.sender_id === user.$id && m.is_read ? "· Seen" : ""}</small></div>)}</div><form className="message-form" onSubmit={sendChat}><input aria-label="Write message" placeholder="Write a message…" value={messageDraft} onChange={e => setMessageDraft(e.target.value)}/><button className="primary" disabled={!messageDraft.trim()} aria-label="Send message"><Send size={18}/></button></form></> : <div className="chat-empty"><MessageSquare size={38}/><b>Zaɓi mutum domin fara chat</b><span>Saƙonninka na sirri za su bayyana a nan.</span></div>}
+              {activeConversation && chatTarget ? <><div className="chat-window-head"><button className="chat-back" onClick={() => setChatMobileOpen(false)}><ArrowLeft size={19}/></button><Avatar name={chatTarget.display_name}/><b>{chatTarget.display_name || "Member"}</b></div><div className="message-list">{messages.map(m => <div key={m.$id} className={m.sender_id === user.$id ? "message-bubble mine" : "message-bubble"}><p>{m.content}</p><small>{ago(m.created_at || m.$createdAt)} {m.sender_id === user.$id && m.is_read ? "· Seen" : ""}</small></div>)}</div><form className="message-form" onSubmit={sendChat}><input aria-label="Write message" placeholder="Write a message…" value={messageDraft} onChange={e => setMessageDraft(e.target.value)}/><button className="primary" disabled={!messageDraft.trim()} aria-label="Send message"><Send size={18}/></button></form></> : <div className="chat-empty"><MessageSquare size={38}/><b>Select a person to start chatting</b><span>Your private messages will appear here.</span></div>}
             </div>
           </div>
         </section>}
 
-        {!guestLock && page === "Notifications" && <section className="notifications-page"><div className="page-heading"><div><span className="eyebrow">YOUR ACTIVITY</span><h1>Notifications</h1><p>Sabbin abubuwan da suka shafe ka.</p></div></div>{notifications.length ? <div className="notification-list card">{notifications.map(item => <button key={item.$id} className={item.is_read ? "notification-item" : "notification-item unread"} onClick={() => { markNotificationRead(item.$id).catch(() => {}); setNotifications(old => old.map(n => n.$id === item.$id ? { ...n, is_read: true } : n)); if (item.target_id) setPage("Home"); }}><span className="notification-icon">{item.kind === "like" ? <Heart size={18}/> : item.kind === "comment" ? <MessageCircle size={18}/> : <Users size={18}/>}</span><span><b>{item.message}</b><small>{ago(item.created_at || item.$createdAt)}</small></span></button>)}</div> : <div className="empty card"><Bell size={32}/><b>Babu sabon sanarwa</b><p>Like, comment ko follow da aka yi maka zai bayyana a nan.</p></div>}</section>}
+        {!guestLock && page === "Notifications" && <section className="notifications-page"><div className="page-heading"><div><span className="eyebrow">YOUR ACTIVITY</span><h1>Notifications</h1><p>Updates about your activity.</p></div></div>{notifications.length ? <div className="notification-list card">{notifications.map(item => <button key={item.$id} className={item.is_read ? "notification-item" : "notification-item unread"} onClick={() => { markNotificationRead(item.$id).catch(() => {}); setNotifications(old => old.map(n => n.$id === item.$id ? { ...n, is_read: true } : n)); if (item.target_id) setPage("Home"); }}><span className="notification-icon">{item.kind === "like" ? <Heart size={18}/> : item.kind === "comment" ? <MessageCircle size={18}/> : <Users size={18}/>}</span><span><b>{item.message}</b><small>{ago(item.created_at || item.$createdAt)}</small></span></button>)}</div> : <div className="empty card"><Bell size={32}/><b>No notifications yet</b><p>Likes, comments and new followers will appear here.</p></div>}</section>}
       </main>
 
-      <aside className="rightbar"><div className="right-card"><span className="eyebrow">ALL IN ONE</span><h3>Haɗuwa. Raba ra'ayi. Abota.</h3><p>Wuri guda domin sadarwa da al'umma cikin mutunci.</p><div className="mini-stat"><span><Users size={16}/> Community first</span><Check size={18}/></div></div><div className="right-note">Ka kasance mai mutunta kowa. Ka kiyaye bayananka.</div></aside>
+      <aside className="rightbar"><div className="right-card"><span className="eyebrow">ALL IN ONE</span><h3>Connect. Share. Make friends.</h3><p>A place to connect and share with your community.</p><div className="mini-stat"><span><Users size={16}/> Community first</span><Check size={18}/></div></div><div className="right-note">Be respectful and keep your account safe.</div></aside>
     </div>
 
     <nav className="mobile-nav">{nav.map(({name,icon:Icon}) => <button key={name} className={page === name ? "mobile-link active" : "mobile-link"} onClick={() => { setPage(name); if(name !== "Chat") setChatMobileOpen(false); }}><Icon size={21}/><span>{name}</span></button>)}</nav>
 
     {menuOpen && <div className="menu-backdrop" onClick={() => setMenuOpen(false)}><section className="quick-menu" onClick={e => e.stopPropagation()}><div className="quick-menu-head"><b>More options</b><button className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={18}/></button></div><button onClick={() => { setMenuOpen(false); if(user) setPage("Create Group"); else openAuth("login"); }}><Users size={19}/> Create Group</button><button onClick={() => { setMenuOpen(false); if(user) setPage("Create Page"); else openAuth("login"); }}><Plus size={19}/> Create Page</button><button onClick={() => { setMenuOpen(false); if(user) setPage("Change Password"); else openAuth("login"); }}><Edit3 size={19}/> Change Password</button>{user && <button className="menu-logout" onClick={() => { setMenuOpen(false); logout(); }}>Log out</button>}</section></div>}
-    {!guestLock && page === "Change Password" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">ACCOUNT SECURITY</span><h1>Change Password</h1><p>Sabunta password ɗinka domin kare account.</p></div></div><form className="settings-form" onSubmit={changePassword}><label>Current password<input type="password" autoComplete="current-password" required value={passwordForm.oldPassword} onChange={e => setPasswordForm(v => ({...v,oldPassword:e.target.value}))}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={passwordForm.newPassword} onChange={e => setPasswordForm(v => ({...v,newPassword:e.target.value}))}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={passwordForm.confirmPassword} onChange={e => setPasswordForm(v => ({...v,confirmPassword:e.target.value}))}/></label><button className="primary" disabled={busy}>{busy ? "Saving…" : "Update password"}</button></form></section>}
-    {!guestLock && page === "Create Group" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">COMMUNITY</span><h1>Create Group</h1><p>Ƙirƙiri wuri domin tattaunawa da mutane masu ra'ayi iri ɗaya.</p></div></div><div className="feature-coming"><Users size={34}/><b>Group creation</b><p>Shafin ya shirya a UI. Don a adana groups da members da gaske, sai an ƙara Groups da Group Members tables a Appwrite.</p></div></section>}
-    {!guestLock && page === "Create Page" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">PUBLIC PRESENCE</span><h1>Create Page</h1><p>Ƙirƙiri shafin ƙungiya, kasuwanci ko brand.</p></div></div><div className="feature-coming"><Plus size={34}/><b>Page creation</b><p>Shafin ya shirya a UI. Don a adana pages da followers da gaske, sai an ƙara Pages da Page Followers tables a Appwrite.</p></div></section>}
+    {!guestLock && page === "Change Password" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">ACCOUNT SECURITY</span><h1>Change Password</h1><p>Update your password to keep your account secure.</p></div></div><form className="settings-form" onSubmit={changePassword}><label>Current password<input type="password" autoComplete="current-password" required value={passwordForm.oldPassword} onChange={e => setPasswordForm(v => ({...v,oldPassword:e.target.value}))}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={passwordForm.newPassword} onChange={e => setPasswordForm(v => ({...v,newPassword:e.target.value}))}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={passwordForm.confirmPassword} onChange={e => setPasswordForm(v => ({...v,confirmPassword:e.target.value}))}/></label><button className="primary" disabled={busy}>{busy ? "Saving…" : "Update password"}</button></form></section>}
+    {!guestLock && page === "Create Group" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">COMMUNITY</span><h1>Create Group</h1><p>Create a space for people with shared interests.</p></div></div><form className="settings-form" onSubmit={submitGroup}><label>Group name<input required maxLength="120" value={groupForm.name} onChange={e => setGroupForm(v => ({...v,name:e.target.value}))}/></label><label>Description<textarea value={groupForm.description} onChange={e => setGroupForm(v => ({...v,description:e.target.value}))} rows="3"/></label><label>Privacy<select value={groupForm.privacy} onChange={e => setGroupForm(v => ({...v,privacy:e.target.value}))}><option value="public">Public</option><option value="private">Private</option></select></label><button className="primary">Create group</button></form><div className="created-list"><b>Your groups</b><span>{myGroups.length} groups created or joined</span></div></section>}
+    {!guestLock && page === "Create Page" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">PUBLIC PRESENCE</span><h1>Create Page</h1><p>Ƙirƙiri shafin ƙungiya, kasuwanci ko brand.</p></div></div><form className="settings-form" onSubmit={submitPage}><label>Page name<input required maxLength="120" value={pageForm.name} onChange={e => setPageForm(v => ({...v,name:e.target.value}))}/></label><label>Category<input value={pageForm.category} onChange={e => setPageForm(v => ({...v,category:e.target.value}))} placeholder="Community, business, creator…"/></label><label>Description<textarea value={pageForm.description} onChange={e => setPageForm(v => ({...v,description:e.target.value}))} rows="3"/></label><button className="primary">Create page</button></form><div className="created-list"><b>Your pages</b>{myPages.map(p => <span key={p.$id}>{p.name}</span>)}</div></section>}
     {lightbox && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer" onClick={() => setLightbox(null)}><button className="lightbox-close" aria-label="Close photo" onClick={() => setLightbox(null)}><X size={27}/></button><img src={lightbox} alt="Full-size post" onClick={e => e.stopPropagation()}/></div>}
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
-    {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><section className="auth-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)} aria-label="Close"><X/></button><div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div><h2>{authMode === "login" ? "Welcome back" : "Join All In One"}</h2><p>{authMode === "login" ? "Shiga domin ganin posts da yin hulɗa." : "Yi register domin shiga cikin al'umma."}</p><form onSubmit={submitAuth}>{authMode === "signup" && <label>Your name<input required value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Full name"/></label>}<label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" minLength="8" required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{authError && <div className="error-text">{authError}</div>}<button className="primary full" disabled={busy}>{busy ? "Please wait…" : authMode === "login" ? "Log in" : "Create account"}</button></form><div className="auth-switch">{authMode === "login" ? "Don't have an account?" : "Already have an account?"} <button onClick={() => { setAuthMode(authMode === "login" ? "signup" : "login"); setAuthError(""); }}>{authMode === "login" ? "Sign up" : "Log in"}</button></div><small className="secure-note">Secure sign-in powered by Appwrite</small></section></div>}
+    {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><section className="auth-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)} aria-label="Close"><X/></button><div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div><h2>{authMode === "login" ? "Welcome back" : "Join All In One"}</h2><p>{authMode === "login" ? "Log in to see posts and interact." : "Create an account to join the community."}</p><form onSubmit={submitAuth}>{authMode === "signup" && <label>Your name<input required value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Full name"/></label>}<label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" minLength="8" required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{authError && <div className="error-text">{authError}</div>}<button className="primary full" disabled={busy}>{busy ? "Please wait…" : authMode === "login" ? "Log in" : "Create account"}</button></form><div className="auth-switch">{authMode === "login" ? "Don't have an account?" : "Already have an account?"} <button onClick={() => { setAuthMode(authMode === "login" ? "signup" : "login"); setAuthError(""); }}>{authMode === "login" ? "Sign up" : "Log in"}</button></div><small className="secure-note">Secure sign-in powered by Appwrite</small></section></div>}
   </div>;
 }
 
