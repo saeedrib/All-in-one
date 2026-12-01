@@ -351,8 +351,8 @@ export async function loadCommunityPosts(field, id) {
 export async function getGroupPostPermissions(group, authorId) {
   if (group.privacy !== "private") return [Permission.read(Role.users()), Permission.update(Role.user(authorId)), Permission.delete(Role.user(authorId)), ...(group.owner_id !== authorId ? [Permission.update(Role.user(group.owner_id)), Permission.delete(Role.user(group.owner_id))] : [])];
   const members = await listGroupMembers(group.$id);
-  const permissions = members.map(member => Permission.read(Role.user(member.user_id)));
-  permissions.push(Permission.update(Role.user(authorId)), Permission.delete(Role.user(authorId)));
+  const permissions = members.flatMap(member => [Permission.read(Role.user(member.user_id)), ...(member.role === "admin" ? [Permission.update(Role.user(member.user_id)), Permission.delete(Role.user(member.user_id))] : [])]);
+  if (!permissions.includes(Permission.update(Role.user(authorId)))) permissions.push(Permission.update(Role.user(authorId)), Permission.delete(Role.user(authorId)));
   return permissions;
 }
 export async function updateGroup(groupId, data) {
@@ -362,11 +362,14 @@ export async function updatePage(pageId, data) {
   return tables.updateRow({ databaseId, tableId: "pages", rowId: pageId, data });
 }
 export async function deleteGroup(groupId) {
-  const [members, posts] = await Promise.all([
+  const [members, posts, invites] = await Promise.all([
     tables.listRows({ databaseId, tableId: "group_members", queries: [Query.equal("group_id", groupId), Query.limit(500)] }),
-    tables.listRows({ databaseId, tableId: "posts", queries: [Query.equal("group_id", groupId), Query.limit(500)] })
+    tables.listRows({ databaseId, tableId: "posts", queries: [Query.equal("group_id", groupId), Query.limit(500)] }),
+    tables.listRows({ databaseId, tableId: "group_invites", queries: [Query.equal("group_id", groupId), Query.limit(500)] })
   ]);
-  await Promise.all([...(members.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "group_members", rowId: row.$id })), ...(posts.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "posts", rowId: row.$id }))]);
+  const postIds = (posts.rows || []).map(row => row.$id);
+  const [likes, comments] = postIds.length ? await Promise.all([tables.listRows({ databaseId, tableId: "likes", queries: [Query.equal("post_id", postIds), Query.limit(500)] }), tables.listRows({ databaseId, tableId: "comments", queries: [Query.equal("post_id", postIds), Query.limit(500)] })]) : [{rows:[]},{rows:[]}];
+  await Promise.all([...(members.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "group_members", rowId: row.$id })), ...(invites.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "group_invites", rowId: row.$id })), ...(posts.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "posts", rowId: row.$id })), ...(likes.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "likes", rowId: row.$id })), ...(comments.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "comments", rowId: row.$id }))]);
   return tables.deleteRow({ databaseId, tableId: "groups", rowId: groupId });
 }
 export async function deletePage(pageId) {
@@ -374,7 +377,9 @@ export async function deletePage(pageId) {
     tables.listRows({ databaseId, tableId: "page_followers", queries: [Query.equal("page_id", pageId), Query.limit(500)] }),
     tables.listRows({ databaseId, tableId: "posts", queries: [Query.equal("page_id", pageId), Query.limit(500)] })
   ]);
-  await Promise.all([...(followers.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "page_followers", rowId: row.$id })), ...(posts.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "posts", rowId: row.$id }))]);
+  const postIds = (posts.rows || []).map(row => row.$id);
+  const [likes, comments] = postIds.length ? await Promise.all([tables.listRows({ databaseId, tableId: "likes", queries: [Query.equal("post_id", postIds), Query.limit(500)] }), tables.listRows({ databaseId, tableId: "comments", queries: [Query.equal("post_id", postIds), Query.limit(500)] })]) : [{rows:[]},{rows:[]}];
+  await Promise.all([...(followers.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "page_followers", rowId: row.$id })), ...(posts.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "posts", rowId: row.$id })), ...(likes.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "likes", rowId: row.$id })), ...(comments.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "comments", rowId: row.$id }))]);
   return tables.deleteRow({ databaseId, tableId: "pages", rowId: pageId });
 }
 
@@ -416,16 +421,14 @@ export async function listMyGroupInvites(userId) {
 }
 export async function respondToGroupInvite(user, invite, accept) {
   if (accept) {
-    const groupResult = await tables.listRows({ databaseId, tableId: "groups", queries: [Query.equal("$id", invite.group_id), Query.limit(1)] });
-    const group = groupResult.rows?.[0];
+    const group = await tables.getRow({ databaseId, tableId: "groups", rowId: invite.group_id });
     if (!group) throw new Error("This group is no longer available.");
     await joinGroup(user, group);
     await tables.updateRow({ databaseId, tableId: "group_invites", rowId: invite.$id, data: { status: "accepted" } });
     return group;
   }
   await tables.updateRow({ databaseId, tableId: "group_invites", rowId: invite.$id, data: { status: "declined" } });
-  const groupResult = await tables.listRows({ databaseId, tableId: "groups", queries: [Query.equal("$id", invite.group_id), Query.limit(1)] }).catch(() => ({ rows: [] }));
-  const group = groupResult.rows?.[0];
+  const group = await tables.getRow({ databaseId, tableId: "groups", rowId: invite.group_id }).catch(() => null);
   if (group?.privacy === "private") { const ownRead = Permission.read(Role.user(user.$id)); await tables.updateRow({ databaseId, tableId: "groups", rowId: group.$id, permissions: (group.$permissions || []).filter(item => item !== ownRead) }); }
   return true;
 }
