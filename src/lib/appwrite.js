@@ -41,8 +41,8 @@ export async function loadFeed() {
     tables.listRows({ databaseId, tableId: "posts", queries: [Query.orderDesc("$createdAt"), Query.limit(40)] }),
     tables.listRows({ databaseId, tableId: "profiles", queries: [Query.limit(100)] }).catch(() => ({ rows: [] }))
   ]);
-  const names = new Map((profileResult.rows || []).map(p => [p.user_id, p.display_name]));
-  return (postResult.rows || []).map(row => ({ ...row, author: names.get(row.user_id) || "All In One Member" }));
+  const profiles = new Map((profileResult.rows || []).map(p => [p.user_id, p]));
+  return (postResult.rows || []).map(row => ({ ...row, author: profiles.get(row.user_id)?.display_name || "All In One Member", author_avatar: profiles.get(row.user_id)?.avatar_url || "" }));
 }
 
 export async function publishPost(user, content, file) {
@@ -65,7 +65,14 @@ export async function listComments(postId) {
     databaseId, tableId: "comments",
     queries: [Query.equal("post_id", postId), Query.orderAsc("$createdAt"), Query.limit(50)]
   });
-  return result.rows || [];
+  const rows = result.rows || [];
+  const userIds = [...new Set(rows.map(row => row.user_id))];
+  const profiles = await Promise.all(userIds.map(async userId => {
+    const found = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.equal("user_id", userId), Query.limit(1)] }).catch(() => ({ rows: [] }));
+    return [userId, found.rows?.[0]];
+  }));
+  const names = new Map(profiles);
+  return rows.map(row => ({ ...row, author: names.get(row.user_id)?.display_name || "Member", author_avatar: names.get(row.user_id)?.avatar_url || "" }));
 }
 
 export async function addComment(user, postId, content) {
