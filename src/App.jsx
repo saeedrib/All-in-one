@@ -114,6 +114,13 @@ export default function App() {
   }, [user]);
 
   useEffect(() => {
+    if (!user) return;
+    const refreshNotifications = async () => { try { setNotifications(await listNotifications(user.$id)); } catch {} };
+    const timer = setInterval(refreshNotifications, 15000);
+    return () => clearInterval(timer);
+  }, [user]);
+
+  useEffect(() => {
     if (!activeConversation || !user) return;
     let alive = true;
     const refresh = async () => {
@@ -135,6 +142,7 @@ export default function App() {
   const followedPeople = useMemo(() => people.filter(p => following.includes(p.user_id)), [people, following]);
   const friendPeople = useMemo(() => people.filter(p => following.includes(p.user_id) && followers.includes(p.user_id)), [people, following, followers]);
   const chatEligiblePeople = useMemo(() => people.filter(p => followers.includes(p.user_id)), [people, followers]);
+  const unreadNotifications = notifications.filter(item => !item.is_read).length;
 
   function openAuth(mode = "login") {
     setAuthMode(mode); setAuthError(""); setAuthOpen(true);
@@ -298,7 +306,7 @@ export default function App() {
     <header className="topbar">
       <button className="brand" onClick={() => setPage("Home")}><span className="brand-mark">A</span><span>All In One</span></button>
       <div className="top-actions">
-        <><button className="icon-button" aria-label="Notifications" onClick={() => user ? setPage("Notifications") : openAuth("login")}><Bell size={20}/></button><button className="icon-button" aria-label="More options" onClick={() => setMenuOpen(true)}><MoreVertical size={21}/></button></>
+        <><button className="icon-button" aria-label="Notifications" onClick={() => user ? setPage("Notifications") : openAuth("login")}><Bell size={20}/>{unreadNotifications > 0 && <span className="notification-badge">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}</button><button className="icon-button" aria-label="More options" onClick={() => setMenuOpen(true)}><MoreVertical size={21}/></button></>
       </div>
     </header>
 
