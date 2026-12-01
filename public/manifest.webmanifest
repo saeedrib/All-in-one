@@ -1,0 +1,10 @@
+{
+  "name": "All In One",
+  "short_name": "All In One",
+  "description": "Connect, share and discover.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f9fc",
+  "theme_color": "#f7f9fc",
+  "icons": []
+}
