@@ -100,25 +100,13 @@ export default function App() {
       listPeople(user.$id),
       listConversations(user.$id),
       listFollowers(user.$id),
-      listNotifications(user.$id),
-      listMyGroups(user.$id),
-      listMyPages(user.$id),
-      listGroups(),
-      listPages(),
-      listMyPageFollows(user.$id),
-      listMyGroupInvites(user.$id)
-    ]).then(([p, posts, likes, follows, members, chats, followerRows, noticeRows, myGroupRows, myPageRows, allGroups, allPages, pageFollowRows, invites]) => {
+      listNotifications(user.$id)
+    ]).then(([p, posts, likes, follows, members, chats, followerRows, noticeRows]) => {
       if (!alive) return;
       setProfile(p);
       setProfileName(p.display_name || user.name || "");
       setProfileBio(p.bio || "");
       setProfileDetails({ location: p.location || "", website: p.website || "", work: p.work || "", education: p.education || "" });
-      setMyGroups(myGroupRows.map(m => m.group_id));
-      setMyPages(myPageRows);
-      setGroups(allGroups);
-      setPages(allPages);
-      setPageFollows(pageFollowRows);
-      setGroupInvites(invites);
       setFeed(posts);
       setLiked(likes.map(x => x.post_id));
       setFollowing(follows.map(x => x.following_id));
@@ -131,6 +119,24 @@ export default function App() {
       .finally(() => { if (alive) setFeedLoading(false); });
     return () => { alive = false; };
   }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    if (page === "Create Group" || page === "Group") {
+      Promise.all([listGroups(), listMyGroups(user.$id), listMyGroupInvites(user.$id)]).then(([all, mine, invites]) => {
+        if (!active) return;
+        setGroups(all); setMyGroups(mine.map(row => row.group_id)); setGroupInvites(invites);
+      }).catch(err => { if (active) setNotice(err.message || "Could not load groups."); });
+    }
+    if (page === "Create Page" || page === "Page") {
+      Promise.all([listPages(), listMyPages(user.$id), listMyPageFollows(user.$id)]).then(([all, mine, follows]) => {
+        if (!active) return;
+        setPages(all); setMyPages(mine); setPageFollows(follows);
+      }).catch(err => { if (active) setNotice(err.message || "Could not load pages."); });
+    }
+    return () => { active = false; };
+  }, [user, page]);
 
   useEffect(() => {
     if (!user) return;
