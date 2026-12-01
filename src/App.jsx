@@ -321,12 +321,12 @@ export default function App() {
       const [members, posts] = await Promise.all([listGroupMembers(group.$id), loadCommunityPosts("group_id", group.$id)]);
       setGroupMembers(members); setGroupPosts(posts);
       const [likes, counts] = await Promise.all([listMyLikes(user.$id), countLikesForPosts(posts.map(post => post.$id))]);
-      setLiked(old => [...new Set([...old, ...likes.filter(row => posts.some(post => post.$id === row.post_id)).map(row => row.post_id)])]); setLikeCounts(old => ({...old,...counts}));
+      setLiked(old => [...new Set([...old, ...likes.filter(row => posts.some(post => post.$id === row.post_id)).map(row => row.post_id)])]); setMyReactions(old => ({...old,...Object.fromEntries(likes.filter(row => posts.some(post => post.$id === row.post_id)).map(row => [row.post_id,row.reaction || "Like"]))})); setLikeCounts(old => ({...old,...counts}));
     } catch (err) { setNotice(err.message || "Could not load group."); }
   }
   async function openPage(pageRow) {
     setSelectedPage(pageRow); setSelectedGroup(null); setPage("Page"); setCommunityComposer(""); setCommunityMedia(null);
-    try { const posts = await loadCommunityPosts("page_id", pageRow.$id); setPagePosts(posts); setPageFollowers(await listPageFollowersWithProfiles(pageRow.$id)); const [likes,counts] = await Promise.all([listMyLikes(user.$id),countLikesForPosts(posts.map(post => post.$id))]); setLiked(old => [...new Set([...old,...likes.filter(row => posts.some(post => post.$id === row.post_id)).map(row => row.post_id)])]); setLikeCounts(old => ({...old,...counts})); }
+    try { const posts = await loadCommunityPosts("page_id", pageRow.$id); setPagePosts(posts); setPageFollowers(await listPageFollowersWithProfiles(pageRow.$id)); const [likes,counts] = await Promise.all([listMyLikes(user.$id),countLikesForPosts(posts.map(post => post.$id))]); setLiked(old => [...new Set([...old,...likes.filter(row => posts.some(post => post.$id === row.post_id)).map(row => row.post_id)])]); setMyReactions(old => ({...old,...Object.fromEntries(likes.filter(row => posts.some(post => post.$id === row.post_id)).map(row => [row.post_id,row.reaction || "Like"]))})); setLikeCounts(old => ({...old,...counts})); }
     catch (err) { setNotice(err.message || "Could not load page."); }
   }
   async function sendGroupInvite() {
