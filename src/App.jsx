@@ -629,8 +629,8 @@ function PostCard({ post, user, profile, liked, reaction, likeCount, onReact, on
       {mine && <div className="post-menu"><button className="icon-button muted" aria-label="Post options" onClick={e => e.currentTarget.nextSibling.classList.toggle("show")}><MoreHorizontal size={20}/></button><div className="post-menu-pop"><button onClick={() => onEditPost(post)}><Edit3 size={15}/> Edit post</button><button onClick={() => onDeletePost(post)}><Trash2 size={15}/> Delete post</button></div></div>}
     </div>
     {post.content && <p className="post-copy">{post.content}</p>}
-    {post.media_url && (post.media_type === "video" ? <video className="post-media" src={post.media_url} controls preload="metadata"/> : <img className="post-media" loading="lazy" decoding="async" src={post.media_url} alt="Post attachment" role="button" tabIndex={0} onClick={() => onOpenPhoto(post.media_url)} onKeyDown={e => { if(e.key === "Enter" || e.key === " ") onOpenPhoto(post.media_url); }}/>)}
-    <div className="post-stats"><span>{likeCount} likes</span><button onClick={() => onComment(post.$id)}>{comments.length} comments</button></div>
+    {post.media_url && (post.media_type === "video" ? <video className="post-media" src={post.media_url} controls preload="metadata"/> : <img className="post-media" loading="lazy" decoding="async" src={post.media_url} alt="Post attachment" role="button" tabIndex={0} onClick={() => onOpenPhoto(post.media_url)} onDoubleClick={() => onReact(post.$id, "Like")} onKeyDown={e => { if(e.key === "Enter" || e.key === " ") onOpenPhoto(post.media_url); }}/>)}
+    <div className="post-stats"><span className="reaction-summary">{likeCount > 0 && <><span>👍</span><span>❤️</span></>} {likeCount} {likeCount === 1 ? "reaction" : "reactions"}</span><button onClick={() => onComment(post.$id)}>{comments.length ? comments.length + " comments" : "Comments"}</button></div>
     <div className="post-actions">
       <div className="reaction-control" onMouseEnter={() => setShowReactions(true)} onMouseLeave={() => setShowReactions(false)}>
         {showReactions && <div className="reaction-picker" role="group" aria-label="Choose a reaction">
