@@ -9,7 +9,7 @@ function Avatar({ name = "Member", url, size = "" }) {
 }
 function ago(value) {
   const seconds = Math.max(1, Math.floor((Date.now() - new Date(value || Date.now()).getTime()) / 1000));
-  if (seconds < 60) return "Yanzu";
+  if (seconds < 60) return "now";
   if (seconds < 3600) return Math.floor(seconds / 60) + "m";
   if (seconds < 86400) return Math.floor(seconds / 3600) + "h";
   return Math.floor(seconds / 86400) + "d";
@@ -207,7 +207,7 @@ export default function App() {
     } catch (err) { setNotice("Could not edit comment."); }
   }
   async function removeComment(comment, postId) {
-    if (!window.confirm("Kana son goge wannan comment?")) return;
+    if (!window.confirm("Delete this comment?")) return;
     try {
       await deleteComment(comment.$id);
       setCommentsByPost(old => ({ ...old, [postId]: (old[postId] || []).filter(x => x.$id !== comment.$id) }));
@@ -223,7 +223,7 @@ export default function App() {
     } catch (err) { setNotice("Could not edit post."); }
   }
   async function removeMyPost(post) {
-    if (!window.confirm("Kana son goge wannan post gaba daya?")) return;
+    if (!window.confirm("Delete this post permanently?")) return;
     try {
       await deletePost(post.$id);
       setFeed(old => old.filter(x => x.$id !== post.$id));
@@ -243,7 +243,7 @@ export default function App() {
   }
   async function sharePost(post) {
     try {
-      if (navigator.share) await navigator.share({ title: "All In One", text: post.content || "Duba wannan post a All In One", url: location.href });
+      if (navigator.share) await navigator.share({ title: "All In One", text: post.content || "Check out this post on All In One", url: (() => { const shareUrl = new URL(location.href); shareUrl.searchParams.set("post", post.$id); return shareUrl.toString(); })() });
       else { await navigator.clipboard.writeText((post.content || "") + " " + location.href); setNotice("An kwafi hanyar post."); }
     } catch {}
   }
