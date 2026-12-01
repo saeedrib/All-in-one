@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Home, Search, Bell, UserRound, ImagePlus, Video, Smile, Heart, MessageCircle, Share2, MoreHorizontal, Compass, LogOut, X, Menu, Camera, Send, Users, ShieldCheck } from "lucide-react";
+import { Home, Search, Bell, UserRound, ImagePlus, Video, Smile, Heart, MessageCircle, Share2, MoreHorizontal, Compass, LogOut, X, Menu, Camera, Send, Users, ShieldCheck, Moon, Sun } from "lucide-react";
 import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, ID } from "./lib/appwrite";
 
 function Avatar({ name = "A", url, size = "md" }) {
@@ -36,6 +36,7 @@ export default function App() {
   const [people, setPeople] = useState([]);
   const [following, setFollowing] = useState([]);
   const [search, setSearch] = useState("");
+  const [darkMode, setDarkMode] = useState(false);
 
   useEffect(() => { getCurrentUser().then(u => { if (u) setUser(u); }); }, []);
   useEffect(() => { if (user && isConfigured) { ensureProfile(user).catch(() => {}); listMyLikes(user.$id).then(rows => setLiked(rows.map(row => row.post_id))).catch(() => {}); listMyFollows(user.$id).then(rows => setFollowing(rows.map(row => row.following_id))).catch(() => {}); listPeople(user.$id).then(setPeople).catch(() => {}); } else if (isConfigured) { listPeople("").then(setPeople).catch(() => {}); } }, [user]);
@@ -123,12 +124,12 @@ export default function App() {
     finally { setBusy(false); }
   }
 
-  const nav = [{name:"Home",icon:Home},{name:"Explore",icon:Compass},{name:"Notifications",icon:Bell},{name:"Profile",icon:UserRound}];
-  return <div className="app-shell">
+  const nav = [{name:"Home",icon:Home},{name:"Explore",icon:Compass},{name:"Create",icon:ImagePlus},{name:"Profile",icon:UserRound}];
+  return <div className={`app-shell ${darkMode ? "dark-mode" : ""}`}>
     <header className="topbar">
       <a className="brand" href="#" onClick={e=>{e.preventDefault();setPage("Home")}}><span className="brand-mark">A</span><span>All In One</span></a>
       <div className="top-search"><Search size={18}/><input aria-label="Search posts" placeholder="Search All In One" value={search} onChange={e=>{setSearch(e.target.value);setPage("Explore")}} /></div>
-      <div className="top-actions">{user ? <><button className="icon-button" aria-label="Notifications" onClick={()=>setPage("Notifications")}><Bell size={20}/></button><button className="user-chip" onClick={()=>setPage("Profile")}><Avatar name={user.name || user.email}/></button></> : <><button className="guest-login" onClick={()=>{setAuthMode("login");setAuthOpen(true)}}>Log in</button><button className="primary small" onClick={()=>{setAuthMode("signup");setAuthOpen(true)}}>Join free</button></>}</div>
+      <div className="top-actions"><button className="icon-button theme-toggle" aria-label="Toggle colour theme" onClick={()=>setDarkMode(v=>!v)}>{darkMode?<Sun size={19}/>:<Moon size={19}/>}</button><button className="icon-button notification-button" aria-label="Notifications" onClick={()=>setPage("Notifications")}><Bell size={19}/></button>{user ? <button className="user-chip" onClick={()=>setPage("Profile")}><Avatar name={user.name || user.email}/></button> : <><button className="guest-login" onClick={()=>{setAuthMode("login");setAuthOpen(true)}}>Log in</button><button className="primary small" onClick={()=>{setAuthMode("signup");setAuthOpen(true)}}>Join free</button></>}</div>
     </header>
     <div className="layout">
       <aside className="sidebar">
@@ -146,7 +147,7 @@ export default function App() {
               {(commentsByPost[post.$id] || []).map(comment => <div className="comment-item" key={comment.$id}><Avatar name={comment.author || comment.user_id} size="sm"/><div><b>{comment.author || "Member"}</b><p>{comment.content}</p></div></div>)}
               <form className="comment-form" onSubmit={e=>submitComment(e,post.$id)}><input aria-label="Write a comment" placeholder={user?"Write a comment…":"Log in to comment"} value={commentDrafts[post.$id] || ""} onChange={e=>setCommentDrafts(old=>({...old,[post.$id]:e.target.value}))}/><button className="primary small" disabled={!user || !(commentDrafts[post.$id] || "").trim()}>Send</button></form>
             </div>}</article>) : <div className="empty card"><Search size={26}/><b>{search?"No posts found":"The community is just getting started"}</b><p>{search?"Try another search term.":"Be among the first to share something with everyone."}</p>{!search && <button className="primary" onClick={()=>{setAuthMode("signup");setAuthOpen(true)}}>Create your free account</button>}</div>}</div>
-        </> : page==="Profile" ? <section className="card profile-card"><div className="profile-cover"></div><Avatar name={user?.name || "Guest"} size="xl"/><h1>{user?.name || "Your profile"}</h1><p>{user?.email || "Sign in to view your profile and manage your account."}</p>{user?<button className="outline" onClick={logout}><LogOut size={17}/> Log out</button>:<button className="primary" onClick={()=>setAuthOpen(true)}>Log in / Sign up</button>}</section>
+        </> : page==="Create" ? <section className="create-page"><div className="page-intro"><span className="eyebrow">CREATE SOMETHING</span><h1>Share a moment</h1><p>Post an update, photo or video for your community.</p></div>{user ? <form className="composer card create-composer" onSubmit={submitPost}><div className="composer-top"><Avatar name={user.name || user.email}/><textarea aria-label="Write a post" placeholder="What would you like to share?" value={composer} onChange={e=>setComposer(e.target.value)} rows="5"/></div>{media && <div className="selected-file">{media.name}<button type="button" onClick={()=>setMedia(null)} aria-label="Remove file"><X size={16}/></button></div>}<div className="composer-bottom"><label className="attach"><ImagePlus size={18}/> Add photo or video<input type="file" accept="image/*,video/*" hidden onChange={e=>setMedia(e.target.files?.[0] || null)}/></label><button className="primary" disabled={busy || (!composer.trim()&&!media)}><Send size={16}/> {busy?"Publishing…":"Publish post"}</button></div></form>:<div className="join-banner"><div><b>Join the conversation</b><p>Create a free account to publish posts, photos and videos.</p></div><button className="primary" onClick={()=>{setAuthMode("signup");setAuthOpen(true)}}>Join free</button></div>}</section> : page==="Profile" ? <section className="card profile-card"><div className="profile-cover"></div><Avatar name={user?.name || "Guest"} size="xl"/><h1>{user?.name || "Your profile"}</h1><p>{user?.email || "Sign in to view your profile and manage your account."}</p>{user?<button className="outline" onClick={logout}><LogOut size={17}/> Log out</button>:<button className="primary" onClick={()=>setAuthOpen(true)}>Log in / Sign up</button>}</section>
         : page==="Notifications" ? <section className="card empty"><Bell size={28}/><h2>You're all caught up</h2><p>New activity and updates will appear here.</p></section>
         : <section className="card empty"><Compass size={28}/><h2>Explore your community</h2><p>Search posts using the search bar above.</p><button className="outline" onClick={()=>setPage("Home")}>Back to Home</button></section>}
       </main>
