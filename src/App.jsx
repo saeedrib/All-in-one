@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Video, Smile, Heart, MessageCircle, Share2, MoreHorizontal, Compass, LogOut, X, Menu, Camera, Send, Users, ShieldCheck } from "lucide-react";
-import { account, getCurrentUser, isConfigured, loadFeed, publishPost, databaseId, ID, tables, Query, Permission, Role } from "./lib/appwrite";
+import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment } from "./lib/appwrite";
 
 const demoPosts = [
   { $id: "demo1", user_id: "allinone", author: "All In One Community", content: "Welcome to All In One! This is your space to connect, share moments and discover people. Create your first post today. 👋", created_at: new Date().toISOString(), media_url: "", likes: 18 },
@@ -35,10 +35,10 @@ export default function App() {
   const [liked, setLiked] = useState([]);
   const [search, setSearch] = useState("");
 
-  useEffect(() => { getCurrentUser().then(u => { if (u) setUser(u); }); }, []);
+  useEffect(() => { getCurrentUser().then(u => { if (u) setUser(u); }); }, []);\n  useEffect(() => { if (user && isConfigured) { ensureProfile(user).catch(() => {}); listMyLikes(user.$id).then(rows => setLiked(rows.map(row => row.post_id))).catch(() => {}); } }, [user]);
   useEffect(() => {
     if (!isConfigured) return;
-    loadFeed().then(rows => { if (rows.length) setFeed(rows); }).catch(() => setNotice("Feed is in preview mode until Appwrite table permissions are configured."));
+    loadFeed().then(async rows => { if (rows.length) { setFeed(rows); const counts = await Promise.all(rows.map(async row => [row.$id, await countLikes(row.$id).catch(() => 0)])); setLikeCounts(Object.fromEntries(counts)); } }).catch(() => setNotice("Feed is in preview mode. Check Appwrite permissions."));
   }, [user]);
 
   const visibleFeed = useMemo(() => feed.filter(p => (p.content || "").toLowerCase().includes(search.toLowerCase()) || (p.author || "").toLowerCase().includes(search.toLowerCase())), [feed, search]);
@@ -52,7 +52,7 @@ export default function App() {
         await account.create({ userId: ID.unique(), email, password, name: displayName.trim() });
       }
       await account.createEmailPasswordSession({ email, password });
-      setUser(await account.get()); setAuthOpen(false); setPassword("");
+      const signedIn = await account.get();\n      setUser(signedIn);\n      await ensureProfile(signedIn).catch(() => {});\n      setAuthOpen(false); setPassword("");
     } catch (err) { setAuthError(err.message || "Unable to sign in. Please try again."); }
     finally { setBusy(false); }
   }
@@ -60,6 +60,34 @@ export default function App() {
     try { await account.deleteSession({ sessionId: "current" }); } catch {}
     setUser(null); setPage("Home");
   }
+  async function handleLike(postId) {
+    if (!user) { setAuthOpen(true); return; }
+    try {
+      const nowLiked = await toggleLike(user, postId);
+      setLiked(old => nowLiked ? [...old, postId] : old.filter(id => id !== postId));
+      setLikeCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) + (nowLiked ? 1 : -1)) }));
+    } catch (err) { setNotice(err.message || "Could not update like."); }
+  }
+  async function toggleComments(postId) {
+    const opening = !openComments[postId];
+    setOpenComments(old => ({ ...old, [postId]: opening }));
+    if (opening && !commentsByPost[postId]) {
+      try { const rows = await listComments(postId); setCommentsByPost(old => ({ ...old, [postId]: rows })); }
+      catch (err) { setNotice("Comments could not be loaded. Check table permissions."); }
+    }
+  }
+  async function submitComment(e, postId) {
+    e.preventDefault();
+    const content = (commentDrafts[postId] || "").trim();
+    if (!user) { setAuthOpen(true); return; }
+    if (!content) return;
+    try {
+      const row = await addComment(user, postId, content);
+      setCommentsByPost(old => ({ ...old, [postId]: [...(old[postId] || []), { ...row, author: user.name || user.email }] }));
+      setCommentDrafts(old => ({ ...old, [postId]: "" }));
+    } catch (err) { setNotice(err.message || "Could not add comment."); }
+  }
+
   async function submitPost(e) {
     e.preventDefault();
     if (!user) { setAuthOpen(true); return; }
@@ -91,7 +119,10 @@ export default function App() {
           <div className="welcome"><div><span className="eyebrow">{page==="Home"?"YOUR COMMUNITY":"DISCOVER"}</span><h1>{page==="Home"?"Your world, together.":"Explore All In One"}</h1><p>{page==="Home"?"See what friends and your community are sharing.":"Find posts and conversations from your community."}</p></div><div className="welcome-art"><Users size={34}/></div></div>
           {user ? <form className="composer card" onSubmit={submitPost}><div className="composer-top"><Avatar name={user.name || user.email}/><textarea aria-label="Write a post" placeholder="What's happening?" value={composer} onChange={e=>setComposer(e.target.value)} rows="2"/></div>{media && <div className="selected-file">{media.name}<button type="button" onClick={()=>setMedia(null)} aria-label="Remove file"><X size={16}/></button></div>}<div className="composer-bottom"><label className="attach"><ImagePlus size={18}/> Photo / Video<input type="file" accept="image/*,video/*" hidden onChange={e=>setMedia(e.target.files?.[0] || null)}/></label><button className="primary" disabled={busy || (!composer.trim()&&!media)}><Send size={16}/> {busy?"Sharing…":"Share post"}</button></div></form> : <div className="join-banner"><div><b>Join the conversation</b><p>Create an account to share posts and connect with others.</p></div><button className="primary" onClick={()=>{setAuthMode("signup");setAuthOpen(true)}}>Create account</button></div>}
           <div className="feed-heading"><h2>{page==="Home"?"Latest posts":"Search results"}</h2><span>{visibleFeed.length} posts</span></div>
-          <div className="feed-list">{visibleFeed.length ? visibleFeed.map(post=><article className="post card" key={post.$id}><div className="post-head"><Avatar name={post.author || post.user_id || "Member"}/><div className="post-author"><b>{post.author || (post.user_id==="allinone"?"All In One Community":"All In One Member")}</b><span>{timeAgo(post.created_at || post.$createdAt)} · <span className="public-dot">●</span> Public</span></div><button className="icon-button muted" aria-label="More options"><MoreHorizontal size={20}/></button></div><p className="post-copy">{post.content}</p>{post.media_url && (post.media_type==="video"?<video className="post-media" src={post.media_url} controls/>:<img className="post-media" src={post.media_url} alt="Post attachment"/>)}<div className="post-stats"><span>💙 {post.likes || 0} likes</span><span>Comments</span></div><div className="post-actions"><button className={liked.includes(post.$id)?"post-action liked":"post-action"} onClick={()=>setLiked(old=>old.includes(post.$id)?old.filter(x=>x!==post.$id):[...old,post.$id])}><Heart size={18} fill={liked.includes(post.$id)?"currentColor":"none"}/> Like</button><button className="post-action" onClick={()=>setNotice("Comments will be available when the comments screen is connected.")}><MessageCircle size={18}/> Comment</button><button className="post-action" onClick={()=>navigator.share?.({title:"All In One",text:post.content,url:location.href}).catch(()=>{})}><Share2 size={18}/> Share</button></div></article>) : <div className="empty card"><Search size={26}/><b>No posts found</b><p>Try another search term.</p></div>}</div>
+          <div className="feed-list">{visibleFeed.length ? visibleFeed.map(post=><article className="post card" key={post.$id}><div className="post-head"><Avatar name={post.author || post.user_id || "Member"}/><div className="post-author"><b>{post.author || (post.user_id==="allinone"?"All In One Community":"All In One Member")}</b><span>{timeAgo(post.created_at || post.$createdAt)} · <span className="public-dot">●</span> Public</span></div><button className="icon-button muted" aria-label="More options"><MoreHorizontal size={20}/></button></div><p className="post-copy">{post.content}</p>{post.media_url && (post.media_type==="video"?<video className="post-media" src={post.media_url} controls/>:<img className="post-media" src={post.media_url} alt="Post attachment"/>)}<div className="post-stats"><span>💙 {likeCounts[post.$id] ?? post.likes ?? 0} likes</span><span>{commentsByPost[post.$id]?.length || 0} comments</span></div><div className="post-actions"><button className={liked.includes(post.$id)?"post-action liked":"post-action"} onClick={()=>handleLike(post.$id)}><Heart size={18} fill={liked.includes(post.$id)?"currentColor":"none"}/> Like</button><button className="post-action" onClick={()=>toggleComments(post.$id)}><MessageCircle size={18}/> Comment</button><button className="post-action" onClick={()=>navigator.share?.({title:"All In One",text:post.content,url:location.href}).catch(()=>{})}><Share2 size={18}/> Share</button></div>{openComments[post.$id] && <div className="comments-area">
+              {(commentsByPost[post.$id] || []).map(comment => <div className="comment-item" key={comment.$id}><Avatar name={comment.author || comment.user_id} size="sm"/><div><b>{comment.author || "Member"}</b><p>{comment.content}</p></div></div>)}
+              <form className="comment-form" onSubmit={e=>submitComment(e,post.$id)}><input aria-label="Write a comment" placeholder={user?"Write a comment…":"Log in to comment"} value={commentDrafts[post.$id] || ""} onChange={e=>setCommentDrafts(old=>({...old,[post.$id]:e.target.value}))}/><button className="primary small" disabled={!user || !(commentDrafts[post.$id] || "").trim()}>Send</button></form>
+            </div>}</article>) : <div className="empty card"><Search size={26}/><b>No posts found</b><p>Try another search term.</p></div>}</div>
         </> : page==="Profile" ? <section className="card profile-card"><div className="profile-cover"></div><Avatar name={user?.name || "Guest"} size="xl"/><h1>{user?.name || "Your profile"}</h1><p>{user?.email || "Sign in to view your profile and manage your account."}</p>{user?<button className="outline" onClick={logout}><LogOut size={17}/> Log out</button>:<button className="primary" onClick={()=>setAuthOpen(true)}>Log in / Sign up</button>}</section>
         : page==="Notifications" ? <section className="card empty"><Bell size={28}/><h2>You're all caught up</h2><p>New activity and updates will appear here.</p></section>
         : <section className="card empty"><Compass size={28}/><h2>Explore your community</h2><p>Search posts using the search bar above.</p><button className="outline" onClick={()=>setPage("Home")}>Back to Home</button></section>}
