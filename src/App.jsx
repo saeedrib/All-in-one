@@ -176,7 +176,7 @@ export default function App() {
       const yes = await toggleLike(user, postId);
       setLiked(old => yes ? [...old, postId] : old.filter(id => id !== postId));
       setLikeCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) + (yes ? 1 : -1)) }));
-      if (yes) { const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "like", (profile?.display_name || user.name || "Someone") + " ya yi like a post dinka.", postId).catch(() => {}); }
+      if (yes) { const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "like", (profile?.display_name || user.name || "Someone") + " liked your post.", postId).catch(() => {}); }
     } catch (err) { setNotice(err.message || "Like bai yi aiki ba."); }
   }
   async function toggleComments(postId) {
@@ -194,12 +194,12 @@ export default function App() {
     try {
       const row = await addComment(user, postId, content);
       setCommentsByPost(old => ({ ...old, [postId]: [...(old[postId] || []), { ...row, author: profile?.display_name || user.name }] }));
-      const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "comment", (profile?.display_name || user.name || "Someone") + " yayi comment a post dinka.", postId).catch(() => {});
+      const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "comment", (profile?.display_name || user.name || "Someone") + " commented on your post.", postId).catch(() => {});
       setCommentDrafts(old => ({ ...old, [postId]: "" }));
-    } catch (err) { setNotice(err.message || "Ba a aika comment ba."); }
+    } catch (err) { setNotice(err.message || "Could not post comment."); }
   }
   async function editComment(comment) {
-    const value = window.prompt("Gyara comment dinka:", comment.content);
+    const value = window.prompt("Edit your comment:", comment.content);
     if (value === null || !value.trim() || value.trim() === comment.content) return;
     try {
       await updateComment(comment.$id, value);
@@ -238,7 +238,7 @@ export default function App() {
       const row = await publishPost(user, composer, media);
       setFeed(old => [{ ...row, author: profile?.display_name || user.name || user.email }, ...old]);
       setComposer(""); setMedia(null); setPage("Home"); setNotice("Your post was published.");
-    } catch (err) { setNotice(err.message || "Ba a iya wallafa post ba. Duba Appwrite Storage permissions."); }
+    } catch (err) { setNotice(err.message || "Could not publish post. Check Appwrite Storage permissions."); }
     finally { setBusy(false); }
   }
   async function sharePost(post) {
@@ -251,7 +251,7 @@ export default function App() {
     try {
       const yes = await toggleFollow(user, targetId);
       setFollowing(old => yes ? [...old, targetId] : old.filter(id => id !== targetId));
-      if (yes) createNotification(targetId, user.$id, "follow", (profile?.display_name || user.name || "Someone") + " ya fara following dinka.", "").catch(() => {});
+      if (yes) createNotification(targetId, user.$id, "follow", (profile?.display_name || user.name || "Someone") + " started following you.", "").catch(() => {});
     } catch (err) { setNotice("Could not update follow status."); }
   }
   async function saveProfile(e) {
@@ -275,7 +275,7 @@ export default function App() {
       const conv = await getOrCreateConversation(user, person.user_id);
       setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); setPage("Chat");
       setConversations(await listConversations(user.$id));
-    } catch (err) { setNotice(err.message || "Ba a iya bude chat ba. Duba chat permissions."); }
+    } catch (err) { setNotice(err.message || "Could not open chat. Check chat permissions."); }
   }
   async function sendChat(e) {
     e.preventDefault();
@@ -310,7 +310,7 @@ export default function App() {
       </aside>
 
       <main className="main-content">
-        {guestLock ? <section className="guest-wall card"><div className="guest-wall-icon"><UserRound size={30}/></div><span className="eyebrow">ALL IN ONE COMMUNITY</span><h1>Ka shiga domin ka ci gaba</h1><p>Yi register ko login domin ganin posts, yin comment, like, abota da chat da sauran mutane.</p><div className="guest-wall-actions"><button className="primary" onClick={() => openAuth("signup")}>Create account</button><button className="outline" onClick={() => openAuth("login")}>Log in</button></div></section> : null}
+        {guestLock ? <section className="guest-wall card"><div className="guest-wall-icon"><UserRound size={30}/></div><span className="eyebrow">ALL IN ONE COMMUNITY</span><h1>Log in or create an account to continue</h1><p>Create an account or log in to view posts, comment, like, connect and chat.</p><div className="guest-wall-actions"><button className="primary" onClick={() => openAuth("signup")}>Create account</button><button className="outline" onClick={() => openAuth("login")}>Log in</button></div></section> : null}
 
         {!guestLock && page === "Home" && <section className="page-feed">
           <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Home</h1><p>See the latest posts from your community.</p></div><button className="primary small" onClick={() => setPage("Create")}><Plus size={17}/> Create post</button></div>
@@ -372,7 +372,7 @@ export default function App() {
     {menuOpen && <div className="menu-backdrop" onClick={() => setMenuOpen(false)}><section className="quick-menu" onClick={e => e.stopPropagation()}><div className="quick-menu-head"><b>More options</b><button className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={18}/></button></div><button onClick={() => { setMenuOpen(false); if(user) setPage("Create Group"); else openAuth("login"); }}><Users size={19}/> Create Group</button><button onClick={() => { setMenuOpen(false); if(user) setPage("Create Page"); else openAuth("login"); }}><Plus size={19}/> Create Page</button><button onClick={() => { setMenuOpen(false); if(user) setPage("Change Password"); else openAuth("login"); }}><Edit3 size={19}/> Change Password</button>{user && <button className="menu-logout" onClick={() => { setMenuOpen(false); logout(); }}>Log out</button>}</section></div>}
     {!guestLock && page === "Change Password" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">ACCOUNT SECURITY</span><h1>Change Password</h1><p>Update your password to keep your account secure.</p></div></div><form className="settings-form" onSubmit={changePassword}><label>Current password<input type="password" autoComplete="current-password" required value={passwordForm.oldPassword} onChange={e => setPasswordForm(v => ({...v,oldPassword:e.target.value}))}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={passwordForm.newPassword} onChange={e => setPasswordForm(v => ({...v,newPassword:e.target.value}))}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={passwordForm.confirmPassword} onChange={e => setPasswordForm(v => ({...v,confirmPassword:e.target.value}))}/></label><button className="primary" disabled={busy}>{busy ? "Saving…" : "Update password"}</button></form></section>}
     {!guestLock && page === "Create Group" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">COMMUNITY</span><h1>Create Group</h1><p>Create a space for people with shared interests.</p></div></div><form className="settings-form" onSubmit={submitGroup}><label>Group name<input required maxLength="120" value={groupForm.name} onChange={e => setGroupForm(v => ({...v,name:e.target.value}))}/></label><label>Description<textarea value={groupForm.description} onChange={e => setGroupForm(v => ({...v,description:e.target.value}))} rows="3"/></label><label>Privacy<select value={groupForm.privacy} onChange={e => setGroupForm(v => ({...v,privacy:e.target.value}))}><option value="public">Public</option><option value="private">Private</option></select></label><button className="primary">Create group</button></form><div className="created-list"><b>Your groups</b><span>{myGroups.length} groups created or joined</span></div></section>}
-    {!guestLock && page === "Create Page" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">PUBLIC PRESENCE</span><h1>Create Page</h1><p>Ƙirƙiri shafin ƙungiya, kasuwanci ko brand.</p></div></div><form className="settings-form" onSubmit={submitPage}><label>Page name<input required maxLength="120" value={pageForm.name} onChange={e => setPageForm(v => ({...v,name:e.target.value}))}/></label><label>Category<input value={pageForm.category} onChange={e => setPageForm(v => ({...v,category:e.target.value}))} placeholder="Community, business, creator…"/></label><label>Description<textarea value={pageForm.description} onChange={e => setPageForm(v => ({...v,description:e.target.value}))} rows="3"/></label><button className="primary">Create page</button></form><div className="created-list"><b>Your pages</b>{myPages.map(p => <span key={p.$id}>{p.name}</span>)}</div></section>}
+    {!guestLock && page === "Create Page" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">PUBLIC PRESENCE</span><h1>Create Page</h1><p>Create a page for a community, business or brand.</p></div></div><form className="settings-form" onSubmit={submitPage}><label>Page name<input required maxLength="120" value={pageForm.name} onChange={e => setPageForm(v => ({...v,name:e.target.value}))}/></label><label>Category<input value={pageForm.category} onChange={e => setPageForm(v => ({...v,category:e.target.value}))} placeholder="Community, business, creator…"/></label><label>Description<textarea value={pageForm.description} onChange={e => setPageForm(v => ({...v,description:e.target.value}))} rows="3"/></label><button className="primary">Create page</button></form><div className="created-list"><b>Your pages</b>{myPages.map(p => <span key={p.$id}>{p.name}</span>)}</div></section>}
     {lightbox && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer" onClick={() => setLightbox(null)}><button className="lightbox-close" aria-label="Close photo" onClick={() => setLightbox(null)}><X size={27}/></button><img src={lightbox} alt="Full-size post" onClick={e => e.stopPropagation()}/></div>}
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
     {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><section className="auth-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)} aria-label="Close"><X/></button><div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div><h2>{authMode === "login" ? "Welcome back" : "Join All In One"}</h2><p>{authMode === "login" ? "Log in to see posts and interact." : "Create an account to join the community."}</p><form onSubmit={submitAuth}>{authMode === "signup" && <label>Your name<input required value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Full name"/></label>}<label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" minLength="8" required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{authError && <div className="error-text">{authError}</div>}<button className="primary full" disabled={busy}>{busy ? "Please wait…" : authMode === "login" ? "Log in" : "Create account"}</button></form><div className="auth-switch">{authMode === "login" ? "Don't have an account?" : "Already have an account?"} <button onClick={() => { setAuthMode(authMode === "login" ? "signup" : "login"); setAuthError(""); }}>{authMode === "login" ? "Sign up" : "Log in"}</button></div><small className="secure-note">Secure sign-in powered by Appwrite</small></section></div>}
