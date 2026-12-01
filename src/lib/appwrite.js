@@ -385,3 +385,51 @@ export async function uploadCommunityImage(user, file, type, rowId) {
   if (type === "group") return updateGroup(rowId, { cover_url: url });
   return updatePage(rowId, { cover_url: url });
 }
+
+
+export async function inviteToGroup(user, group, targetUserId) {
+  if (!targetUserId || targetUserId === user.$id) throw new Error("Choose another member.");
+  const membership = await tables.listRows({ databaseId, tableId: "group_members", queries: [Query.equal("group_id", group.$id), Query.equal("user_id", user.$id), Query.limit(1)] });
+  if (group.owner_id !== user.$id && membership.rows?.[0]?.role !== "admin") throw new Error("Only group admins can invite members.");
+  const existing = await tables.listRows({ databaseId, tableId: "group_invites", queries: [Query.equal("group_id", group.$id), Query.equal("invited_user_id", targetUserId), Query.equal("status", "pending"), Query.limit(1)] });
+  if (existing.rows?.[0]) throw new Error("This member already has a pending invitation.");
+  const permissions = [...(group.$permissions || []), Permission.read(Role.user(targetUserId))];
+  await tables.updateRow({ databaseId, tableId: "groups", rowId: group.$id, permissions });
+  return tables.createRow({
+    databaseId, tableId: "group_invites", rowId: ID.unique(),
+    data: { group_id: group.$id, invited_user_id: targetUserId, invited_by: user.$id, status: "pending", created_at: new Date().toISOString() },
+    permissions: [Permission.read(Role.user(targetUserId)), Permission.update(Role.user(targetUserId)), Permission.delete(Role.user(user.$id))]
+  });
+}
+export async function listMyGroupInvites(userId) {
+  const result = await tables.listRows({ databaseId, tableId: "group_invites", queries: [Query.equal("invited_user_id", userId), Query.equal("status", "pending"), Query.orderDesc("created_at"), Query.limit(50)], ttl: 5 });
+  const invites = result.rows || [];
+  if (!invites.length) return [];
+  const groupIds = [...new Set(invites.map(row => row.group_id))];
+  const groups = await Promise.all(groupIds.map(async id => {
+    const found = await tables.listRows({ databaseId, tableId: "groups", queries: [Query.equal("$id", id), Query.limit(1)] }).catch(() => ({ rows: [] }));
+    return found.rows?.[0];
+  }));
+  const byId = new Map(groups.filter(Boolean).map(group => [group.$id, group]));
+  return invites.map(invite => ({ ...invite, group: byId.get(invite.group_id) })).filter(invite => invite.group);
+}
+export async function respondToGroupInvite(user, invite, accept) {
+  if (accept) {
+    const groupResult = await tables.listRows({ databaseId, tableId: "groups", queries: [Query.equal("$id", invite.group_id), Query.limit(1)] });
+    const group = groupResult.rows?.[0];
+    if (!group) throw new Error("This group is no longer available.");
+    await joinGroup(user, group);
+    await tables.updateRow({ databaseId, tableId: "group_invites", rowId: invite.$id, data: { status: "accepted" } });
+    return group;
+  }
+  await tables.updateRow({ databaseId, tableId: "group_invites", rowId: invite.$id, data: { status: "declined" } });
+  return true;
+}
+export async function listPageFollowersWithProfiles(pageId) {
+  const rows = await listPageFollowers(pageId);
+  const ids = [...new Set(rows.map(row => row.user_id))];
+  if (!ids.length) return [];
+  const profiles = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.equal("user_id", ids), Query.limit(200)], ttl: 20 }).catch(() => ({ rows: [] }));
+  const byId = new Map((profiles.rows || []).map(profile => [profile.user_id, profile]));
+  return rows.map(row => ({ ...row, ...(byId.get(row.user_id) || {}) }));
+}
