@@ -108,7 +108,7 @@ export default function App() {
       Promise.all(posts.map(async post => [post.$id, await countLikes(post.$id).catch(() => 0)])).then(counts => {
         if (alive) setLikeCounts(Object.fromEntries(counts));
       });
-    }).catch(err => { if (alive) setNotice(err.message || "Ba a iya loda bayanai ba."); })
+    }).catch(err => { if (alive) setNotice(err.message || "Could not load account data."); })
       .finally(() => { if (alive) setFeedLoading(false); });
     return () => { alive = false; };
   }, [user]);
@@ -142,28 +142,28 @@ export default function App() {
   async function submitAuth(e) {
     e.preventDefault(); setAuthError(""); setBusy(true);
     try {
-      if (!isConfigured) throw new Error("Appwrite settings ba su kammala ba.");
+      if (!isConfigured) throw new Error("Appwrite configuration is incomplete.");
       if (authMode === "signup") {
-        if (!displayName.trim()) throw new Error("Shigar da sunanka.");
+        if (!displayName.trim()) throw new Error("Please enter your name.");
         await account.create({ userId: ID.unique(), email, password, name: displayName.trim() });
       }
       await account.createEmailPasswordSession({ email, password });
       const signedIn = await account.get();
       setUser(signedIn); setAuthOpen(false); setPassword(""); setPage("Home");
-    } catch (err) { setAuthError(err.message || "Ba a iya shiga ba. Ka sake gwadawa."); }
+    } catch (err) { setAuthError(err.message || "Could not sign in. Please try again."); }
     finally { setBusy(false); }
   }
   async function changePassword(e) {
     e.preventDefault();
-    if (passwordForm.newPassword.length < 8) return setNotice("Sabon password ya zama aƙalla haruffa 8.");
-    if (passwordForm.newPassword !== passwordForm.confirmPassword) return setNotice("Sabbin passwords ba su yi daidai ba.");
+    if (passwordForm.newPassword.length < 8) return setNotice("Your new password must be at least 8 characters.");
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) return setNotice("The new passwords do not match.");
     setBusy(true);
     try {
       await account.updatePassword({ password: passwordForm.newPassword, oldPassword: passwordForm.oldPassword });
       setPasswordForm({ oldPassword: "", newPassword: "", confirmPassword: "" });
-      setNotice("An canza password cikin nasara.");
+      setNotice("Password updated successfully.");
       setPage("Home");
-    } catch (err) { setNotice(err.message || "Ba a iya canza password ba."); }
+    } catch (err) { setNotice(err.message || "Could not update password."); }
     finally { setBusy(false); }
   }
   async function logout() {
@@ -351,7 +351,7 @@ export default function App() {
           <div className={chatMobileOpen && activeConversation ? "chat-layout card mobile-chat-open" : "chat-layout card"}>
             <div className="chat-list">
               <div className="chat-list-title">Conversations</div>
-              {conversations.map(conv => { const person = personForConversation(conv); return <button key={conv.$id} className={activeConversation?.$id === conv.$id ? "chat-person active" : "chat-person"} onClick={() => { setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); }}><Avatar name={person.display_name}/><span><b>{person.display_name || "Member"}</b><small>{conv.last_message || "Start chatting"}</small></span></button>; })}
+              {conversations.filter(conv => followers.includes(conv.user_one === user.$id ? conv.user_two : conv.user_one)).map(conv => { const person = personForConversation(conv); return <button key={conv.$id} className={activeConversation?.$id === conv.$id ? "chat-person active" : "chat-person"} onClick={() => { setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); }}><Avatar name={person.display_name}/><span><b>{person.display_name || "Member"}</b><small>{conv.last_message || "Start chatting"}</small></span></button>; })}
               <div className="chat-list-title">Start a new chat</div>
               {chatEligiblePeople.slice(0, 100).map(person => <button key={person.$id} className="chat-person" onClick={() => startChat(person)}><Avatar name={person.display_name}/><span><b>{person.display_name || "Member"}</b><small>Send a message</small></span><MessageCircle size={16}/></button>)}
             </div>
