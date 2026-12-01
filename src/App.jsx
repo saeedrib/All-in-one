@@ -287,8 +287,8 @@ export default function App() {
         </section>}
 
         {!guestLock && page === "Friends" && <section className="friends-page">
-          <div className="page-heading"><div><span className="eyebrow">YOUR CONNECTIONS</span><h1>Friends</h1><p>Mutanen da ka zaɓa ka bi a All In One.</p></div><span className="count-pill">{followedPeople.length} following</span></div>
-          {followedPeople.length ? <div className="people-grid">{followedPeople.map(person => <PersonCard key={person.$id} person={person} following={true} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={30}/><b>Ba ka da abokai tukuna</b><p>Ka je Explore ka nemo mutane da za ka bi.</p><button className="primary" onClick={() => setPage("Explore")}>Find people</button></div>}
+          <div className="page-heading"><div><span className="eyebrow">YOUR CONNECTIONS</span><h1>Friends</h1><p>Mutanen da suke bin ka, kuma kai ma kana bin su.</p></div><span className="count-pill">{friendPeople.length} friends</span></div>
+          {friendPeople.length ? <div className="people-grid">{friendPeople.map(person => <PersonCard key={person.$id} person={person} following={true} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={30}/><b>Ba ka da abokai tukuna</b><p>Ku bi juna domin ku bayyana a jerin Friends. Ka je Explore ka nemo mutane.</p><button className="primary" onClick={() => setPage("Explore")}>Find people</button></div>}
         </section>}
 
         {!guestLock && page === "Create" && <section className="create-page">
