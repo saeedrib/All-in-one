@@ -285,3 +285,6 @@
 .chat-person b{font-size:16px;font-weight:750;line-height:1.25}
 .chat-person small{font-size:12px}
 @media(max-width:700px){.auth-gate-card{padding:25px 19px}.auth-gate-card h1{font-size:24px}.profile-avatar-wrap{margin-top:-44px}}
+
+.notification-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:20px;background:#e41e3f;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;border:2px solid #fff}
+.top-actions .icon-button{position:relative}
