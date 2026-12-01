@@ -1,0 +1,105 @@
+import { useEffect, useMemo, useState } from "react";
+import { Home, Search, Bell, UserRound, ImagePlus, Video, Smile, Heart, MessageCircle, Share2, MoreHorizontal, Compass, LogOut, X, Menu, Camera, Send, Users, ShieldCheck } from "lucide-react";
+import { account, getCurrentUser, isConfigured, loadFeed, publishPost, databaseId, ID, tables, Query, Permission, Role } from "./lib/appwrite";
+
+const demoPosts = [
+  { $id: "demo1", user_id: "allinone", author: "All In One Community", content: "Welcome to All In One! This is your space to connect, share moments and discover people. Create your first post today. 👋", created_at: new Date().toISOString(), media_url: "", likes: 18 },
+  { $id: "demo2", user_id: "creator", author: "Community Updates", content: "A good community starts with kindness. Follow people you know, share useful updates and keep conversations respectful. 💙", created_at: new Date(Date.now()-3600000).toISOString(), media_url: "", likes: 9 }
+];
+
+function Avatar({ name = "A", url, size = "md" }) {
+  return <div className={`avatar ${size}`}>{url ? <img src={url} alt="" /> : (name.trim()[0] || "A").toUpperCase()}</div>;
+}
+function timeAgo(value) {
+  const seconds = Math.max(1, Math.floor((Date.now() - new Date(value || Date.now()).getTime()) / 1000));
+  if (seconds < 60) return "Just now";
+  if (seconds < 3600) return Math.floor(seconds/60) + "m";
+  if (seconds < 86400) return Math.floor(seconds/3600) + "h";
+  return Math.floor(seconds/86400) + "d";
+}
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [feed, setFeed] = useState(demoPosts);
+  const [page, setPage] = useState("Home");
+  const [authMode, setAuthMode] = useState("login");
+  const [authOpen, setAuthOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [composer, setComposer] = useState("");
+  const [media, setMedia] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [liked, setLiked] = useState([]);
+  const [search, setSearch] = useState("");
+
+  useEffect(() => { getCurrentUser().then(u => { if (u) setUser(u); }); }, []);
+  useEffect(() => {
+    if (!isConfigured) return;
+    loadFeed().then(rows => { if (rows.length) setFeed(rows); }).catch(() => setNotice("Feed is in preview mode until Appwrite table permissions are configured."));
+  }, [user]);
+
+  const visibleFeed = useMemo(() => feed.filter(p => (p.content || "").toLowerCase().includes(search.toLowerCase()) || (p.author || "").toLowerCase().includes(search.toLowerCase())), [feed, search]);
+
+  async function submitAuth(e) {
+    e.preventDefault(); setAuthError(""); setBusy(true);
+    try {
+      if (!isConfigured) throw new Error("Appwrite is not configured yet. Add the VITE_APPWRITE settings in your hosting environment.");
+      if (authMode === "signup") {
+        if (!displayName.trim()) throw new Error("Please enter your name.");
+        await account.create({ userId: ID.unique(), email, password, name: displayName.trim() });
+      }
+      await account.createEmailPasswordSession({ email, password });
+      setUser(await account.get()); setAuthOpen(false); setPassword("");
+    } catch (err) { setAuthError(err.message || "Unable to sign in. Please try again."); }
+    finally { setBusy(false); }
+  }
+  async function logout() {
+    try { await account.deleteSession({ sessionId: "current" }); } catch {}
+    setUser(null); setPage("Home");
+  }
+  async function submitPost(e) {
+    e.preventDefault();
+    if (!user) { setAuthOpen(true); return; }
+    if (!composer.trim() && !media) return;
+    setBusy(true);
+    try {
+      const row = await publishPost(user, composer, media);
+      setFeed(old => [{ ...row, author: user.name || user.email, likes: 0 }, ...old]);
+      setComposer(""); setMedia(null); setNotice("Your post has been shared.");
+    } catch (err) { setNotice(err.message || "Could not publish. Check Appwrite permissions and storage settings."); }
+    finally { setBusy(false); }
+  }
+
+  const nav = [{name:"Home",icon:Home},{name:"Explore",icon:Compass},{name:"Notifications",icon:Bell},{name:"Profile",icon:UserRound}];
+  return <div className="app-shell">
+    <header className="topbar">
+      <a className="brand" href="#" onClick={e=>{e.preventDefault();setPage("Home")}}><span className="brand-mark">A</span><span>All In One</span></a>
+      <div className="top-search"><Search size={18}/><input aria-label="Search posts" placeholder="Search All In One" value={search} onChange={e=>{setSearch(e.target.value);setPage("Explore")}} /></div>
+      <div className="top-actions">{user ? <><button className="icon-button" aria-label="Notifications" onClick={()=>setPage("Notifications")}><Bell size={20}/></button><button className="user-chip" onClick={()=>setPage("Profile")}><Avatar name={user.name || user.email}/></button></> : <button className="primary small" onClick={()=>setAuthOpen(true)}>Log in</button>}</div>
+    </header>
+    <div className="layout">
+      <aside className="sidebar">
+        <div className="side-links">{nav.map(({name,icon:Icon})=><button key={name} className={page===name?"side-link active":"side-link"} onClick={()=>setPage(name)}><Icon size={20}/>{name}</button>)}</div>
+        <div className="side-card"><div className="side-card-icon"><Users size={20}/></div><b>Find your people</b><p>Discover conversations and connect with your community.</p><button className="text-button" onClick={()=>setPage("Explore")}>Explore now <span>→</span></button></div>
+        <div className="side-footer">All In One · Connect better</div>
+      </aside>
+      <main className="main-content">
+        {page === "Home" || page === "Explore" ? <>
+          <div className="welcome"><div><span className="eyebrow">{page==="Home"?"YOUR COMMUNITY":"DISCOVER"}</span><h1>{page==="Home"?"Your world, together.":"Explore All In One"}</h1><p>{page==="Home"?"See what friends and your community are sharing.":"Find posts and conversations from your community."}</p></div><div className="welcome-art"><Users size={34}/></div></div>
+          {user ? <form className="composer card" onSubmit={submitPost}><div className="composer-top"><Avatar name={user.name || user.email}/><textarea aria-label="Write a post" placeholder="What's happening?" value={composer} onChange={e=>setComposer(e.target.value)} rows="2"/></div>{media && <div className="selected-file">{media.name}<button type="button" onClick={()=>setMedia(null)} aria-label="Remove file"><X size={16}/></button></div>}<div className="composer-bottom"><label className="attach"><ImagePlus size={18}/> Photo / Video<input type="file" accept="image/*,video/*" hidden onChange={e=>setMedia(e.target.files?.[0] || null)}/></label><button className="primary" disabled={busy || (!composer.trim()&&!media)}><Send size={16}/> {busy?"Sharing…":"Share post"}</button></div></form> : <div className="join-banner"><div><b>Join the conversation</b><p>Create an account to share posts and connect with others.</p></div><button className="primary" onClick={()=>{setAuthMode("signup");setAuthOpen(true)}}>Create account</button></div>}
+          <div className="feed-heading"><h2>{page==="Home"?"Latest posts":"Search results"}</h2><span>{visibleFeed.length} posts</span></div>
+          <div className="feed-list">{visibleFeed.length ? visibleFeed.map(post=><article className="post card" key={post.$id}><div className="post-head"><Avatar name={post.author || post.user_id || "Member"}/><div className="post-author"><b>{post.author || (post.user_id==="allinone"?"All In One Community":"All In One Member")}</b><span>{timeAgo(post.created_at || post.$createdAt)} · <span className="public-dot">●</span> Public</span></div><button className="icon-button muted" aria-label="More options"><MoreHorizontal size={20}/></button></div><p className="post-copy">{post.content}</p>{post.media_url && (post.media_type==="video"?<video className="post-media" src={post.media_url} controls/>:<img className="post-media" src={post.media_url} alt="Post attachment"/>)}<div className="post-stats"><span>💙 {post.likes || 0} likes</span><span>Comments</span></div><div className="post-actions"><button className={liked.includes(post.$id)?"post-action liked":"post-action"} onClick={()=>setLiked(old=>old.includes(post.$id)?old.filter(x=>x!==post.$id):[...old,post.$id])}><Heart size={18} fill={liked.includes(post.$id)?"currentColor":"none"}/> Like</button><button className="post-action" onClick={()=>setNotice("Comments will be available when the comments screen is connected.")}><MessageCircle size={18}/> Comment</button><button className="post-action" onClick={()=>navigator.share?.({title:"All In One",text:post.content,url:location.href}).catch(()=>{})}><Share2 size={18}/> Share</button></div></article>) : <div className="empty card"><Search size={26}/><b>No posts found</b><p>Try another search term.</p></div>}</div>
+        </> : page==="Profile" ? <section className="card profile-card"><div className="profile-cover"></div><Avatar name={user?.name || "Guest"} size="xl"/><h1>{user?.name || "Your profile"}</h1><p>{user?.email || "Sign in to view your profile and manage your account."}</p>{user?<button className="outline" onClick={logout}><LogOut size={17}/> Log out</button>:<button className="primary" onClick={()=>setAuthOpen(true)}>Log in / Sign up</button>}</section>
+        : page==="Notifications" ? <section className="card empty"><Bell size={28}/><h2>You're all caught up</h2><p>New activity and updates will appear here.</p></section>
+        : <section className="card empty"><Compass size={28}/><h2>Explore your community</h2><p>Search posts using the search bar above.</p><button className="outline" onClick={()=>setPage("Home")}>Back to Home</button></section>}
+      </main>
+      <aside className="rightbar"><div className="right-card"><span className="eyebrow">COMMUNITY</span><h3>A place to belong.</h3><p>Share ideas, celebrate moments and make meaningful connections.</p><div className="mini-stat"><span><Users size={16}/> Community first</span><ShieldCheck size={18}/></div></div><div className="right-note">Be kind. Stay safe. Respect everyone.</div></aside>
+    </div>
+    <nav className="mobile-nav">{nav.map(({name,icon:Icon})=><button key={name} className={page===name?"mobile-link active":"mobile-link"} onClick={()=>setPage(name)}><Icon size={21}/><span>{name}</span></button>)}</nav>
+    {notice && <div className="toast" role="status">{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
+    {authOpen && <div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><section className="auth-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setAuthOpen(false)} aria-label="Close"><X/></button><div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div><h2>{authMode==="login"?"Welcome back":"Join the community"}</h2><p>{authMode==="login"?"Log in to continue to your world.":"Create your account and start connecting."}</p><form onSubmit={submitAuth}>{authMode==="signup"&&<label>Your name<input required value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Full name"/></label>}<label>Email address<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" minLength="8" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{authError&&<div className="error-text">{authError}</div>}<button className="primary full" disabled={busy}>{busy?"Please wait…":authMode==="login"?"Log in":"Create account"}</button></form><div className="auth-switch">{authMode==="login"?"Don't have an account?":"Already have an account?"} <button onClick={()=>{setAuthMode(authMode==="login"?"signup":"login");setAuthError("")}}>{authMode==="login"?"Sign up":"Log in"}</button></div><small className="secure-note">Secure sign-in powered by Appwrite</small></section></div>}
+  </div>;
+}
