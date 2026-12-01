@@ -347,10 +347,12 @@ export async function loadCommunityPosts(field, id) {
   const byId = new Map((profiles.rows || []).map(p => [p.user_id, p]));
   return rows.map(row => ({ ...row, author: byId.get(row.user_id)?.display_name || "Member", author_avatar: byId.get(row.user_id)?.avatar_url || "" }));
 }
-export async function getGroupPostPermissions(group) {
-  if (group.privacy !== "private") return [Permission.read(Role.users()), Permission.update(Role.user(group.owner_id)), Permission.delete(Role.user(group.owner_id))];
+export async function getGroupPostPermissions(group, authorId) {
+  if (group.privacy !== "private") return [Permission.read(Role.users()), Permission.update(Role.user(authorId)), Permission.delete(Role.user(authorId)), ...(group.owner_id !== authorId ? [Permission.update(Role.user(group.owner_id)), Permission.delete(Role.user(group.owner_id))] : [])];
   const members = await listGroupMembers(group.$id);
-  return members.flatMap(member => [Permission.read(Role.user(member.user_id)), ...(member.role === "admin" ? [Permission.update(Role.user(member.user_id)), Permission.delete(Role.user(member.user_id))] : [])]);
+  const permissions = members.map(member => Permission.read(Role.user(member.user_id)));
+  permissions.push(Permission.update(Role.user(authorId)), Permission.delete(Role.user(authorId)));
+  return permissions;
 }
 export async function updateGroup(groupId, data) {
   return tables.updateRow({ databaseId, tableId: "groups", rowId: groupId, data });
@@ -373,4 +375,13 @@ export async function deletePage(pageId) {
   ]);
   await Promise.all([...(followers.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "page_followers", rowId: row.$id })), ...(posts.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "posts", rowId: row.$id }))]);
   return tables.deleteRow({ databaseId, tableId: "pages", rowId: pageId });
+}
+
+
+export async function uploadCommunityImage(user, file, type, rowId) {
+  if (!file || !file.type.startsWith("image/")) throw new Error("Choose a valid image file.");
+  const uploaded = await storage.createFile({ bucketId, fileId: ID.unique(), file, permissions: [Permission.read(Role.users()), Permission.write(Role.user(user.$id))] });
+  const url = storage.getFileView({ bucketId, fileId: uploaded.$id }).toString();
+  if (type === "group") return updateGroup(rowId, { cover_url: url });
+  return updatePage(rowId, { cover_url: url });
 }
