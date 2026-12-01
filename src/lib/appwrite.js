@@ -244,7 +244,7 @@ export async function uploadProfileImage(user, file, kind = "avatar") {
 export async function createGroup(user, name, description, privacy = "public") {
   const row = await tables.createRow({
     databaseId, tableId: "groups", rowId: ID.unique(),
-    data: { owner_id: user.$id, name: name.trim(), description: description.trim(), privacy, created_at: new Date().toISOString() },
+    data: { owner_id: user.$id, name: name.trim(), description: description.trim(), cover_url: "", avatar_url: "", privacy, created_at: new Date().toISOString() },
     permissions: [Permission.read(privacy === "private" ? Role.user(user.$id) : Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
   });
   await tables.createRow({
@@ -388,6 +388,8 @@ export async function uploadCommunityImage(user, file, type, rowId) {
   if (!file || !file.type.startsWith("image/")) throw new Error("Choose a valid image file.");
   const uploaded = await storage.createFile({ bucketId, fileId: ID.unique(), file, permissions: [Permission.read(Role.users()), Permission.write(Role.user(user.$id))] });
   const url = storage.getFileView({ bucketId, fileId: uploaded.$id }).toString();
+  if (type === "group-avatar") return updateGroup(rowId, { avatar_url: url });
+  if (type === "page-avatar") return updatePage(rowId, { profile_image_url: url });
   if (type === "group") return updateGroup(rowId, { cover_url: url });
   return updatePage(rowId, { cover_url: url });
 }
