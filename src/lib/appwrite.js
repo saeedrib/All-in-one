@@ -31,7 +31,7 @@ export async function ensureProfile(user) {
   } catch {}
   return tables.createRow({
     databaseId, tableId: "profiles", rowId: ID.unique(),
-    data: { user_id: user.$id, display_name: user.name || user.email?.split("@")[0] || "Member", bio: "", avatar_url: "", created_at: new Date().toISOString() },
+    data: { user_id: user.$id, display_name: user.name || user.email?.split("@")[0] || "Member", bio: "", avatar_url: "", cover_url: "", location: "", website: "", work: "", education: "", created_at: new Date().toISOString() },
     permissions: ownerPermissions(user.$id)
   });
 }
@@ -149,10 +149,10 @@ export async function updateComment(commentId, content) {
 export async function deleteComment(commentId) {
   return tables.deleteRow({ databaseId, tableId: "comments", rowId: commentId });
 }
-export async function updateProfile(user, displayName, bio) {
+export async function updateProfile(user, fields) {
   const found = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.equal("user_id", user.$id), Query.limit(1)] });
-  if (found.rows?.length) return tables.updateRow({ databaseId, tableId: "profiles", rowId: found.rows[0].$id, data: { display_name: displayName.trim(), bio: bio.trim() } });
-  return ensureProfile({ ...user, name: displayName.trim() });
+  if (found.rows?.length) return tables.updateRow({ databaseId, tableId: "profiles", rowId: found.rows[0].$id, data: { ...fields, display_name: fields.display_name.trim(), bio: (fields.bio || "").trim() } });
+  return ensureProfile({ ...user, name: fields.display_name.trim() });
 }
 export async function listConversations(userId) {
   const [one, two] = await Promise.all([
@@ -211,4 +211,49 @@ export async function listNotifications(userId) {
 }
 export async function markNotificationRead(notificationId) {
   return tables.updateRow({ databaseId, tableId: "notifications", rowId: notificationId, data: { is_read: true } });
+}
+
+
+export async function uploadProfileImage(user, file, kind = "avatar") {
+  if (!file) return "";
+  const uploaded = await storage.createFile({
+    bucketId, fileId: ID.unique(), file,
+    permissions: [Permission.read(Role.users()), Permission.write(Role.user(user.$id))]
+  });
+  const url = storage.getFileView({ bucketId, fileId: uploaded.$id }).toString();
+  const found = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.equal("user_id", user.$id), Query.limit(1)] });
+  if (!found.rows?.[0]) throw new Error("Profile not found");
+  const field = kind === "cover" ? "cover_url" : "avatar_url";
+  return tables.updateRow({ databaseId, tableId: "profiles", rowId: found.rows[0].$id, data: { [field]: url } });
+}
+
+export async function createGroup(user, name, description, privacy = "public") {
+  const row = await tables.createRow({
+    databaseId, tableId: "groups", rowId: ID.unique(),
+    data: { owner_id: user.$id, name: name.trim(), description: description.trim(), privacy, created_at: new Date().toISOString() },
+    permissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
+  });
+  await tables.createRow({
+    databaseId, tableId: "group_members", rowId: ID.unique(),
+    data: { group_id: row.$id, user_id: user.$id, role: "admin", created_at: new Date().toISOString() },
+    permissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
+  });
+  return row;
+}
+
+export async function createPage(user, name, category, description) {
+  return tables.createRow({
+    databaseId, tableId: "pages", rowId: ID.unique(),
+    data: { owner_id: user.$id, name: name.trim(), category: category.trim(), description: description.trim(), profile_image_url: "", cover_url: "", created_at: new Date().toISOString() },
+    permissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
+  });
+}
+
+export async function listMyGroups(userId) {
+  const result = await tables.listRows({ databaseId, tableId: "group_members", queries: [Query.equal("user_id", userId), Query.limit(100)] });
+  return result.rows || [];
+}
+export async function listMyPages(userId) {
+  const result = await tables.listRows({ databaseId, tableId: "pages", queries: [Query.equal("owner_id", userId), Query.limit(100)] });
+  return result.rows || [];
 }
