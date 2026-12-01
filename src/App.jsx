@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Video, Smile, Heart, MessageCircle, Share2, MoreHorizontal, Compass, LogOut, X, Menu, Camera, Send, Users, ShieldCheck } from "lucide-react";
-import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment } from "./lib/appwrite";
+import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow } from "./lib/appwrite";
 
 const demoPosts = [
   { $id: "demo1", user_id: "allinone", author: "All In One Community", content: "Welcome to All In One! This is your space to connect, share moments and discover people. Create your first post today. 👋", created_at: new Date().toISOString(), media_url: "", likes: 18 },
@@ -35,7 +35,7 @@ export default function App() {
   const [liked, setLiked] = useState([]);
   const [search, setSearch] = useState("");
 
-  useEffect(() => { getCurrentUser().then(u => { if (u) setUser(u); }); }, []);\n  useEffect(() => { if (user && isConfigured) { ensureProfile(user).catch(() => {}); listMyLikes(user.$id).then(rows => setLiked(rows.map(row => row.post_id))).catch(() => {}); } }, [user]);
+  useEffect(() => { getCurrentUser().then(u => { if (u) setUser(u); }); }, []);\n  useEffect(() => { if (user && isConfigured) { ensureProfile(user).catch(() => {}); listMyLikes(user.$id).then(rows => setLiked(rows.map(row => row.post_id))).catch(() => {}); listMyFollows(user.$id).then(rows => setFollowing(rows.map(row => row.following_id))).catch(() => {}); listPeople(user.$id).then(setPeople).catch(() => {}); } else if (isConfigured) { listPeople("").then(setPeople).catch(() => {}); } }, [user]);
   useEffect(() => {
     if (!isConfigured) return;
     loadFeed().then(async rows => { if (rows.length) { setFeed(rows); const counts = await Promise.all(rows.map(async row => [row.$id, await countLikes(row.$id).catch(() => 0)])); setLikeCounts(Object.fromEntries(counts)); } }).catch(() => setNotice("Feed is in preview mode. Check Appwrite permissions."));
@@ -59,6 +59,13 @@ export default function App() {
   async function logout() {
     try { await account.deleteSession({ sessionId: "current" }); } catch {}
     setUser(null); setPage("Home");
+  }
+  async function handleFollow(targetId) {
+    if (!user) { setAuthOpen(true); return; }
+    try {
+      const nowFollowing = await toggleFollow(user, targetId);
+      setFollowing(old => nowFollowing ? [...old, targetId] : old.filter(id => id !== targetId));
+    } catch (err) { setNotice(err.message || "Could not update follow."); }
   }
   async function handleLike(postId) {
     if (!user) { setAuthOpen(true); return; }
@@ -118,7 +125,7 @@ export default function App() {
         {page === "Home" || page === "Explore" ? <>
           <div className="welcome"><div><span className="eyebrow">{page==="Home"?"YOUR COMMUNITY":"DISCOVER"}</span><h1>{page==="Home"?"Your world, together.":"Explore All In One"}</h1><p>{page==="Home"?"See what friends and your community are sharing.":"Find posts and conversations from your community."}</p></div><div className="welcome-art"><Users size={34}/></div></div>
           {user ? <form className="composer card" onSubmit={submitPost}><div className="composer-top"><Avatar name={user.name || user.email}/><textarea aria-label="Write a post" placeholder="What's happening?" value={composer} onChange={e=>setComposer(e.target.value)} rows="2"/></div>{media && <div className="selected-file">{media.name}<button type="button" onClick={()=>setMedia(null)} aria-label="Remove file"><X size={16}/></button></div>}<div className="composer-bottom"><label className="attach"><ImagePlus size={18}/> Photo / Video<input type="file" accept="image/*,video/*" hidden onChange={e=>setMedia(e.target.files?.[0] || null)}/></label><button className="primary" disabled={busy || (!composer.trim()&&!media)}><Send size={16}/> {busy?"Sharing…":"Share post"}</button></div></form> : <div className="join-banner"><div><b>Join the conversation</b><p>Create an account to share posts and connect with others.</p></div><button className="primary" onClick={()=>{setAuthMode("signup");setAuthOpen(true)}}>Create account</button></div>}
-          <div className="feed-heading"><h2>{page==="Home"?"Latest posts":"Search results"}</h2><span>{visibleFeed.length} posts</span></div>
+          <div className="feed-heading"><h2>{page==="Home"?"Latest posts":"Search results"}</h2><span>{visibleFeed.length} posts</span></div>\n          {page==="Explore" && <section className="people-section"><div className="feed-heading"><h2>People to connect with</h2><span>{people.length} people</span></div><div className="people-grid">{people.filter(person => (person.display_name || "").toLowerCase().includes(search.toLowerCase())).map(person=><div className="person-card card" key={person.$id}><Avatar name={person.display_name || "Member"}/><div className="person-info"><b>{person.display_name || "Member"}</b><span>All In One member</span></div><button className={following.includes(person.user_id)?"outline follow-btn following":"primary small follow-btn"} onClick={()=>handleFollow(person.user_id)}>{following.includes(person.user_id)?"Following":"Follow"}</button></div>)}</div></section> }
           <div className="feed-list">{visibleFeed.length ? visibleFeed.map(post=><article className="post card" key={post.$id}><div className="post-head"><Avatar name={post.author || post.user_id || "Member"}/><div className="post-author"><b>{post.author || (post.user_id==="allinone"?"All In One Community":"All In One Member")}</b><span>{timeAgo(post.created_at || post.$createdAt)} · <span className="public-dot">●</span> Public</span></div><button className="icon-button muted" aria-label="More options"><MoreHorizontal size={20}/></button></div><p className="post-copy">{post.content}</p>{post.media_url && (post.media_type==="video"?<video className="post-media" src={post.media_url} controls/>:<img className="post-media" src={post.media_url} alt="Post attachment"/>)}<div className="post-stats"><span>💙 {likeCounts[post.$id] ?? post.likes ?? 0} likes</span><span>{commentsByPost[post.$id]?.length || 0} comments</span></div><div className="post-actions"><button className={liked.includes(post.$id)?"post-action liked":"post-action"} onClick={()=>handleLike(post.$id)}><Heart size={18} fill={liked.includes(post.$id)?"currentColor":"none"}/> Like</button><button className="post-action" onClick={()=>toggleComments(post.$id)}><MessageCircle size={18}/> Comment</button><button className="post-action" onClick={()=>navigator.share?.({title:"All In One",text:post.content,url:location.href}).catch(()=>{})}><Share2 size={18}/> Share</button></div>{openComments[post.$id] && <div className="comments-area">
               {(commentsByPost[post.$id] || []).map(comment => <div className="comment-item" key={comment.$id}><Avatar name={comment.author || comment.user_id} size="sm"/><div><b>{comment.author || "Member"}</b><p>{comment.content}</p></div></div>)}
               <form className="comment-form" onSubmit={e=>submitComment(e,post.$id)}><input aria-label="Write a comment" placeholder={user?"Write a comment…":"Log in to comment"} value={commentDrafts[post.$id] || ""} onChange={e=>setCommentDrafts(old=>({...old,[post.$id]:e.target.value}))}/><button className="primary small" disabled={!user || !(commentDrafts[post.$id] || "").trim()}>Send</button></form>
