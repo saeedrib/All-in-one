@@ -5,24 +5,50 @@ const projectId = import.meta.env.VITE_APPWRITE_PROJECT_ID || "6b0f1825002490ccb
 export const databaseId = import.meta.env.VITE_APPWRITE_DATABASE_ID || "allinone_db";
 export const bucketId = import.meta.env.VITE_APPWRITE_BUCKET_ID || "allinone_media";
 
-export const client = new Client();
-if (endpoint && projectId) client.setEndpoint(endpoint).setProject(projectId);
+export const client = new Client().setEndpoint(endpoint).setProject(projectId);
 export const account = new Account(client);
 export const tables = new TablesDB(client);
 export const storage = new Storage(client);
 export { ID, Permission, Role, Query };
 export const isConfigured = Boolean(endpoint && projectId);
 
+const ownerPermissions = (userId) => [
+  Permission.read(Role.any()),
+  Permission.update(Role.user(userId)),
+  Permission.delete(Role.user(userId))
+];
+
 export async function getCurrentUser() {
   try { return await account.get(); } catch { return null; }
 }
-export async function loadFeed() {
-  const result = await tables.listRows({ databaseId, tableId: "posts", queries: [Query.orderDesc("$createdAt"), Query.limit(40)] });
-  return result.rows || [];
+
+export async function ensureProfile(user) {
+  try {
+    const existing = await tables.listRows({
+      databaseId, tableId: "profiles",
+      queries: [Query.equal("user_id", user.$id), Query.limit(1)]
+    });
+    if (existing.rows?.length) return existing.rows[0];
+  } catch {}
+  return tables.createRow({
+    databaseId, tableId: "profiles", rowId: ID.unique(),
+    data: { user_id: user.$id, display_name: user.name || user.email?.split("@")[0] || "Member", bio: "", avatar_url: "", created_at: new Date().toISOString() },
+    permissions: ownerPermissions(user.$id)
+  });
 }
+
+export async function loadFeed() {
+  const [postResult, profileResult] = await Promise.all([
+    tables.listRows({ databaseId, tableId: "posts", queries: [Query.orderDesc("$createdAt"), Query.limit(40)] }),
+    tables.listRows({ databaseId, tableId: "profiles", queries: [Query.limit(100)] }).catch(() => ({ rows: [] }))
+  ]);
+  const names = new Map((profileResult.rows || []).map(p => [p.user_id, p.display_name]));
+  return (postResult.rows || []).map(row => ({ ...row, author: names.get(row.user_id) || "All In One Member" }));
+}
+
 export async function publishPost(user, content, file) {
   let mediaUrl = "";
-  let mediaType = "";
+  let mediaType = "none";
   if (file) {
     const uploaded = await storage.createFile({ bucketId, fileId: ID.unique(), file });
     mediaUrl = storage.getFileView({ bucketId, fileId: uploaded.$id }).toString();
@@ -31,6 +57,55 @@ export async function publishPost(user, content, file) {
   return tables.createRow({
     databaseId, tableId: "posts", rowId: ID.unique(),
     data: { user_id: user.$id, content: content.trim(), media_url: mediaUrl, media_type: mediaType, created_at: new Date().toISOString() },
-    permissions: [Permission.read(Role.any()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
+    permissions: ownerPermissions(user.$id)
   });
+}
+
+export async function listComments(postId) {
+  const result = await tables.listRows({
+    databaseId, tableId: "comments",
+    queries: [Query.equal("post_id", postId), Query.orderAsc("$createdAt"), Query.limit(50)]
+  });
+  return result.rows || [];
+}
+
+export async function addComment(user, postId, content) {
+  return tables.createRow({
+    databaseId, tableId: "comments", rowId: ID.unique(),
+    data: { post_id: postId, user_id: user.$id, content: content.trim(), created_at: new Date().toISOString() },
+    permissions: ownerPermissions(user.$id)
+  });
+}
+
+export async function listMyLikes(userId) {
+  const result = await tables.listRows({
+    databaseId, tableId: "likes",
+    queries: [Query.equal("user_id", userId), Query.limit(100)]
+  });
+  return result.rows || [];
+}
+
+export async function toggleLike(user, postId) {
+  const result = await tables.listRows({
+    databaseId, tableId: "likes",
+    queries: [Query.equal("post_id", postId), Query.equal("user_id", user.$id), Query.limit(1)]
+  });
+  if (result.rows?.length) {
+    await tables.deleteRow({ databaseId, tableId: "likes", rowId: result.rows[0].$id });
+    return false;
+  }
+  await tables.createRow({
+    databaseId, tableId: "likes", rowId: ID.unique(),
+    data: { post_id: postId, user_id: user.$id, created_at: new Date().toISOString() },
+    permissions: ownerPermissions(user.$id)
+  });
+  return true;
+}
+
+export async function countLikes(postId) {
+  const result = await tables.listRows({
+    databaseId, tableId: "likes",
+    queries: [Query.equal("post_id", postId), Query.limit(100)]
+  });
+  return result.total || result.rows?.length || 0;
 }
