@@ -412,7 +412,7 @@ export default function App() {
 
   if (!user) return <div className="auth-gate">
     <div className="auth-landing">
-      <div className="auth-hero-photo"><img src="/welcome-couple.jpg" alt="Two friends welcoming you to All In One" fetchPriority="high"/></div>
+      <div className="auth-hero-photo"><img src="https://images.pexels.com/photos/5910782/pexels-photo-5910782.jpeg?auto=compress&cs=tinysrgb&w=1200" alt="Two friends welcoming you to All In One" fetchPriority="high"/></div>
       <div className="auth-landing-copy">
         <div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div>
         <span className="auth-eyebrow">YOUR PEOPLE. YOUR COMMUNITY.</span>
