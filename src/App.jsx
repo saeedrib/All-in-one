@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Heart, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
 import { ID } from "appwrite";
-import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role, inviteToGroup, listMyGroupInvites, respondToGroupInvite, listPageFollowersWithProfiles } from "./lib/appwrite";
+import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role, inviteToGroup, listMyGroupInvites, respondToGroupInvite, listPageFollowersWithProfiles, setPostReaction } from "./lib/appwrite";
 
 function Avatar({ name = "Member", url, size = "" }) {
   const initial = (name || "M").trim().slice(0, 1).toUpperCase();
@@ -44,6 +44,7 @@ export default function App() {
   const [composer, setComposer] = useState("");
   const [media, setMedia] = useState(null);
   const [liked, setLiked] = useState([]);
+  const [myReactions, setMyReactions] = useState({});
   const [likeCounts, setLikeCounts] = useState({});
   const [openComments, setOpenComments] = useState({});
   const [commentsByPost, setCommentsByPost] = useState({});
@@ -109,6 +110,7 @@ export default function App() {
       setProfileDetails({ location: p.location || "", website: p.website || "", work: p.work || "", education: p.education || "" });
       setFeed(posts);
       setLiked(likes.map(x => x.post_id));
+      setMyReactions(Object.fromEntries(likes.map(x => [x.post_id, x.reaction || "Like"])));
       setFollowing(follows.map(x => x.following_id));
       setFollowers(followerRows.map(x => x.follower_id));
       setNotifications(noticeRows);
@@ -203,14 +205,25 @@ export default function App() {
     try { await account.deleteSession({ sessionId: "current" }); } catch {}
     setUser(null); setPage("Home"); setAuthOpen(false);
   }
-  async function handleLike(postId) {
+  async function handleReaction(postId, reaction) {
     if (!user) return openAuth();
     try {
-      const yes = await toggleLike(user, postId);
-      setLiked(old => yes ? [...old, postId] : old.filter(id => id !== postId));
-      setLikeCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) + (yes ? 1 : -1)) }));
-      if (yes) { const target = [...feed,...groupPosts,...pagePosts].find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "like", (profile?.display_name || user.name || "Someone") + " liked your post.", postId).catch(() => {}); }
-    } catch (err) { setNotice(err.message || "Like bai yi aiki ba."); }
+      const previous = myReactions[postId] || null;
+      const next = await setPostReaction(user, postId, reaction);
+      setMyReactions(old => {
+        const updated = { ...old };
+        if (next) updated[postId] = next;
+        else delete updated[postId];
+        return updated;
+      });
+      setLiked(old => next ? (old.includes(postId) ? old : [...old, postId]) : old.filter(id => id !== postId));
+      if (!previous && next) setLikeCounts(old => ({ ...old, [postId]: (old[postId] || 0) + 1 }));
+      if (previous && !next) setLikeCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) - 1) }));
+      if (next && !previous) {
+        const target = [...feed,...groupPosts,...pagePosts].find(x => x.$id === postId);
+        if (target) createNotification(target.user_id, user.$id, "like", (profile?.display_name || user.name || "Someone") + (next === "Love" ? " loved your post." : " liked your post."), postId).catch(() => {});
+      }
+    } catch (err) { setNotice(err.message || "Could not update reaction."); }
   }
   async function toggleComments(postId) {
     const opening = !openComments[postId];
@@ -476,7 +489,7 @@ export default function App() {
 
         {!guestLock && page === "Home" && <section className="page-feed">
           <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Home</h1><p>See the latest posts from your community.</p></div><button className="primary small" onClick={() => setPage("Create")}><Plus size={17}/> Create post</button></div>
-          {feedLoading ? <div className="loading-feed card">Loading posts…</div> : feed.length ? <div className="feed-list">{feed.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onLike={handleLike} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)} onOpenPhoto={setLightbox}/>)}</div> : <div className="empty card"><MessageCircle size={30}/><b>No posts yet</b><p>Be the first to share a post.</p><button className="primary" onClick={() => setPage("Create")}>Create a post</button></div>}
+          {feedLoading ? <div className="loading-feed card">Loading posts…</div> : feed.length ? <div className="feed-list">{feed.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onReact={handleReaction} reaction={myReactions[post.$id] || (liked.includes(post.$id) ? "Like" : null)} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)} onOpenPhoto={setLightbox}/>)}</div> : <div className="empty card"><MessageCircle size={30}/><b>No posts yet</b><p>Be the first to share a post.</p><button className="primary" onClick={() => setPage("Create")}>Create a post</button></div>}
         </section>}
 
         {!guestLock && page === "Friends" && <section className="friends-page">
@@ -505,7 +518,7 @@ export default function App() {
             {editingProfile && <form className="profile-edit-form" onSubmit={saveProfile}><label>Display name<input value={profileName} onChange={e => setProfileName(e.target.value)} required/></label><label>Bio<textarea value={profileBio} onChange={e => setProfileBio(e.target.value)} rows="3" maxLength="160"/></label><label>Location<input value={profileDetails.location} onChange={e => setProfileDetails(v => ({...v,location:e.target.value}))}/></label><label>Website<input value={profileDetails.website} onChange={e => setProfileDetails(v => ({...v,website:e.target.value}))}/></label><label>Work<input value={profileDetails.work} onChange={e => setProfileDetails(v => ({...v,work:e.target.value}))}/></label><label>Education<input value={profileDetails.education} onChange={e => setProfileDetails(v => ({...v,education:e.target.value}))}/></label><button className="primary">Save profile</button></form>}
           </div>
           <div className="profile-tabs"><button className={profileTab === "Posts" ? "active" : ""} onClick={() => setProfileTab("Posts")}>Posts</button><button className={profileTab === "Replies" ? "active" : ""} onClick={() => setProfileTab("Replies")}>Replies</button></div>
-          {profileTab === "Posts" ? <div className="feed-list">{myPosts.length ? myPosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onLike={handleLike} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)} onOpenPhoto={setLightbox}/>) : <div className="empty card"><b>No posts on your profile</b><p>Posts you share will appear here.</p></div>}</div> : <div className="empty card"><b>No replies yet</b><p>Your comments will appear here.</p></div>}
+          {profileTab === "Posts" ? <div className="feed-list">{myPosts.length ? myPosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onReact={handleReaction} reaction={myReactions[post.$id] || (liked.includes(post.$id) ? "Like" : null)} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)} onOpenPhoto={setLightbox}/>) : <div className="empty card"><b>No posts on your profile</b><p>Posts you share will appear here.</p></div>}</div> : <div className="empty card"><b>No replies yet</b><p>Your comments will appear here.</p></div>}
         </section>}
 
         {!guestLock && page === "Chat" && <section className="chat-page">
@@ -581,7 +594,7 @@ export default function App() {
       {selectedGroup.owner_id === user.$id && <label className="community-avatar-upload">Change group photo<input type="file" accept="image/*" hidden onChange={e => changeCommunityCover(e.target.files?.[0],"group-avatar")}/></label>}
       {selectedGroup.owner_id === user.$id && <div className="group-invite-tools card"><b>Invite people</b><select aria-label="Select a member to invite" value={inviteTargetId} onChange={e => setInviteTargetId(e.target.value)}><option value="">Choose a person…</option>{people.filter(person => person.user_id !== user.$id && !groupMembers.some(member => member.user_id === person.user_id)).map(person => <option key={person.user_id} value={person.user_id}>{person.display_name || "Member"}</option>)}</select><button className="primary" disabled={!inviteTargetId} onClick={sendGroupInvite}>Send invitation</button></div>}
       {myGroups.includes(selectedGroup.$id) && <form className="community-composer card" onSubmit={submitCommunityPost}><Avatar name={profile?.display_name || user.name} url={profile?.avatar_url}/><div><textarea placeholder="Share something with this group…" value={communityComposer} onChange={e => setCommunityComposer(e.target.value)}/>{communityMedia && <small>{communityMedia.name}</small>}<div className="community-compose-actions"><label><ImagePlus size={18}/> Photo / Video<input type="file" accept="image/*,video/*" hidden onChange={e => setCommunityMedia(e.target.files?.[0] || null)}/></label><button className="primary" disabled={!communityComposer.trim() && !communityMedia}>Post</button></div></div></form>}
-      <div className="community-posts">{groupPosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onLike={handleLike} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({...old,[post.$id]:value}))} submitComment={e => submitComment(e,post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment,post.$id)} onOpenPhoto={setLightbox}/>)}</div>
+      <div className="community-posts">{groupPosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onReact={handleReaction} reaction={myReactions[post.$id] || (liked.includes(post.$id) ? "Like" : null)} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({...old,[post.$id]:value}))} submitComment={e => submitComment(e,post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment,post.$id)} onOpenPhoto={setLightbox}/>)}</div>
       <div className="community-members card"><b>Members</b>{groupMembers.map(member => <div key={member.$id}><Avatar name={member.display_name || "Member"} url={member.avatar_url}/><span>{member.display_name || "Member"}</span><small>{member.role}</small></div>)}</div>
     </section>}
     {!guestLock && page === "Page" && selectedPage && <section className="community-detail">
@@ -595,7 +608,7 @@ export default function App() {
       {selectedPage.owner_id === user.$id && <label className="community-avatar-upload">Change page photo<input type="file" accept="image/*" hidden onChange={e => changeCommunityCover(e.target.files?.[0],"page-avatar")}/></label>}
       <div className="community-followers card"><b>Page followers</b>{pageFollowers.length ? pageFollowers.map(person => <div key={person.$id}><Avatar name={person.display_name || "Member"} url={person.avatar_url}/><span>{person.display_name || "Member"}</span></div>) : <small>No followers yet.</small>}</div>
       {selectedPage.owner_id === user.$id && <form className="community-composer card" onSubmit={submitCommunityPost}><Avatar name={profile?.display_name || user.name} url={profile?.avatar_url}/><div><textarea placeholder="Write an update for your page…" value={communityComposer} onChange={e => setCommunityComposer(e.target.value)}/>{communityMedia && <small>{communityMedia.name}</small>}<div className="community-compose-actions"><label><ImagePlus size={18}/> Photo / Video<input type="file" accept="image/*,video/*" hidden onChange={e => setCommunityMedia(e.target.files?.[0] || null)}/></label><button className="primary" disabled={!communityComposer.trim() && !communityMedia}>Publish</button></div></div></form>}
-      <div className="community-posts">{pagePosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onLike={handleLike} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({...old,[post.$id]:value}))} submitComment={e => submitComment(e,post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment,post.$id)} onOpenPhoto={setLightbox}/>)}</div>
+      <div className="community-posts">{pagePosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onReact={handleReaction} reaction={myReactions[post.$id] || (liked.includes(post.$id) ? "Like" : null)} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({...old,[post.$id]:value}))} submitComment={e => submitComment(e,post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment,post.$id)} onOpenPhoto={setLightbox}/>)}</div>
     </section>}
     {lightbox && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer" onClick={() => setLightbox(null)}><button className="lightbox-close" aria-label="Close photo" onClick={() => setLightbox(null)}><X size={27}/></button><img src={lightbox} alt="Full-size post" onClick={e => e.stopPropagation()}/></div>}
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
@@ -607,8 +620,10 @@ function PersonCard({ person, following, onFollow, onChat }) {
   return <article className="person-card card"><Avatar name={person.display_name || "Member"} url={person.avatar_url}/><div className="person-info"><b>{person.display_name || "Member"}</b><span>All In One member</span></div><button className={following ? "outline follow-btn following" : "primary small follow-btn"} onClick={onFollow}>{following ? "Following" : "Follow"}</button><button className="icon-button chat-icon" onClick={onChat} aria-label="Chat"><MessageCircle size={18}/></button></article>;
 }
 
-function PostCard({ post, user, profile, liked, likeCount, onLike, onComment, onShare, openComments, comments, draft, setDraft, submitComment, onEditPost, onDeletePost, onEditComment, onDeleteComment, onOpenPhoto }) {
+function PostCard({ post, user, profile, liked, reaction, likeCount, onReact, onComment, onShare, openComments, comments, draft, setDraft, submitComment, onEditPost, onDeletePost, onEditComment, onDeleteComment, onOpenPhoto }) {
   const mine = post.user_id === user?.$id;
+  const [showReactions, setShowReactions] = useState(false);
+  const currentReaction = reaction || (liked.includes(post.$id) ? "Like" : null);
   return <article className="post card">
     <div className="post-head"><Avatar name={post.author || (mine ? profile?.display_name : "Member")} url={post.author_avatar || (mine ? profile?.avatar_url : "")}/><div className="post-author"><b>{post.author || (mine ? profile?.display_name : "All In One Member")}</b><span>{ago(post.created_at || post.$createdAt)} · <span className="public-dot">●</span> Members</span></div>
       {mine && <div className="post-menu"><button className="icon-button muted" aria-label="Post options" onClick={e => e.currentTarget.nextSibling.classList.toggle("show")}><MoreHorizontal size={20}/></button><div className="post-menu-pop"><button onClick={() => onEditPost(post)}><Edit3 size={15}/> Edit post</button><button onClick={() => onDeletePost(post)}><Trash2 size={15}/> Delete post</button></div></div>}
@@ -616,7 +631,21 @@ function PostCard({ post, user, profile, liked, likeCount, onLike, onComment, on
     {post.content && <p className="post-copy">{post.content}</p>}
     {post.media_url && (post.media_type === "video" ? <video className="post-media" src={post.media_url} controls preload="metadata"/> : <img className="post-media" loading="lazy" decoding="async" src={post.media_url} alt="Post attachment" role="button" tabIndex={0} onClick={() => onOpenPhoto(post.media_url)} onKeyDown={e => { if(e.key === "Enter" || e.key === " ") onOpenPhoto(post.media_url); }}/>)}
     <div className="post-stats"><span>{likeCount} likes</span><button onClick={() => onComment(post.$id)}>{comments.length} comments</button></div>
-    <div className="post-actions"><button className={liked.includes(post.$id) ? "post-action liked" : "post-action"} onClick={() => onLike(post.$id)}><Heart size={20} fill={liked.includes(post.$id) ? "currentColor" : "none"}/><span>Like</span></button><button className="post-action" onClick={() => onComment(post.$id)}><MessageCircle size={20}/><span>Comment</span></button><button className="post-action" onClick={() => onShare(post)}><Share2 size={20}/><span>Share</span></button></div>
+    <div className="post-actions">
+      <div className="reaction-control" onMouseEnter={() => setShowReactions(true)} onMouseLeave={() => setShowReactions(false)}>
+        {showReactions && <div className="reaction-picker" role="group" aria-label="Choose a reaction">
+          <button type="button" className="reaction-choice" aria-label="Like" onClick={() => { onReact(post.$id, "Like"); setShowReactions(false); }}>👍</button>
+          <button type="button" className="reaction-choice" aria-label="Love" onClick={() => { onReact(post.$id, "Love"); setShowReactions(false); }}>❤️</button>
+        </div>}
+        <button className={currentReaction ? "post-action liked" : "post-action"} onClick={() => currentReaction ? onReact(post.$id, currentReaction) : onReact(post.$id, "Like")} onContextMenu={e => { e.preventDefault(); setShowReactions(v => !v); }}>
+          {currentReaction === "Love" ? <Heart size={20} fill="currentColor"/> : <span className="reaction-like-icon">👍</span>}
+          <span>{currentReaction || "Like"}</span>
+        </button>
+        <button type="button" className="reaction-more" aria-label="More reactions" onClick={() => setShowReactions(v => !v)}>⌄</button>
+      </div>
+      <button className="post-action" onClick={() => onComment(post.$id)}><MessageCircle size={20}/><span>Comment</span></button>
+      <button className="post-action" onClick={() => onShare(post)}><Share2 size={20}/><span>Share</span></button>
+    </div>
     {openComments && <div className="comments-area">
       {comments.map(comment => <div className="comment-item" key={comment.$id}><Avatar name={comment.author || "Member"} url={comment.author_avatar} size="sm"/><div className="comment-content"><div><b>{comment.author || "Member"}</b><p>{comment.content}</p></div>{comment.user_id === user.$id && <div className="comment-tools"><button onClick={() => onEditComment(comment)} aria-label="Edit comment"><Edit3 size={14}/></button><button onClick={() => onDeleteComment(comment)} aria-label="Delete comment"><Trash2 size={14}/></button></div>}</div></div>)}
       <form className="comment-form" onSubmit={submitComment}><input aria-label="Write a comment" placeholder="Write a comment…" value={draft} onChange={e => setDraft(e.target.value)}/><button className="primary small" disabled={!draft.trim()}><Send size={15}/></button></form>
