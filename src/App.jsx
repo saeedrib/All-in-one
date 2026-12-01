@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Heart, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
 import { ID } from "appwrite";
-import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage } from "./lib/appwrite";
+import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role } from "./lib/appwrite";
 
 function Avatar({ name = "Member", url, size = "" }) {
   const initial = (name || "M").trim().slice(0, 1).toUpperCase();
@@ -300,6 +300,7 @@ export default function App() {
     try { setPagePosts(await loadCommunityPosts("page_id", pageRow.$id)); setPageFollowers(await listPageFollowers(pageRow.$id)); }
     catch (err) { setNotice(err.message || "Could not load page."); }
   }
+  async function joinGroupFromCard(group) { try { await joinGroup(user, group); setMyGroups(old => old.includes(group.$id) ? old : [...old, group.$id]); setNotice("You joined the group."); } catch (err) { setNotice(err.message || "Could not join group."); } }
   async function joinSelectedGroup() {
     if (!selectedGroup) return;
     try {
@@ -398,7 +399,39 @@ export default function App() {
     return people.find(p => p.user_id === id) || { user_id: id, display_name: "Member" };
   }
 
-  if (!user) return <div className="auth-gate"><div className="auth-gate-card"><div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div><h1>Connect with friends and the world around you.</h1><p>Join the community to share posts, photos and messages.</p><div className="guest-wall-actions"><button className="primary" onClick={() => openAuth("signup")}>Create new account</button><button className="outline" onClick={() => openAuth("login")}>Log in</button></div></div>{authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><section className="auth-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)} aria-label="Close"><X/></button><div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div><h2>{authMode === "login" ? "Welcome back" : "Create an account"}</h2><p>{authMode === "login" ? "Log in to see what is happening." : "Join the community and connect with people."}</p><form onSubmit={submitAuth}>{authMode === "signup" && <label>Your name<input required value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Full name"/></label>}<label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" minLength="8" required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{authError && <div className="error-text">{authError}</div>}<button className="primary full" disabled={busy}>{busy ? "Please wait…" : authMode === "login" ? "Log in" : "Create account"}</button></form><div className="auth-switch">{authMode === "login" ? "Don't have an account?" : "Already have an account?"} <button onClick={() => { setAuthMode(authMode === "login" ? "signup" : "login"); setAuthError(""); }}>{authMode === "login" ? "Sign up" : "Log in"}</button></div><small className="secure-note">Secure sign-in powered by Appwrite</small></section></div>}</div>;
+  if (!user) return <div className="auth-gate">
+    <div className="auth-landing">
+      <div className="auth-hero-photo"><img src="/welcome-couple.jpg" alt="Two friends welcoming you to All In One" fetchPriority="high"/></div>
+      <div className="auth-landing-copy">
+        <div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div>
+        <span className="auth-eyebrow">YOUR PEOPLE. YOUR COMMUNITY.</span>
+        <h1>Connect with friends and the world around you.</h1>
+        <p>Share moments, discover people and stay close to the ones who matter.</p>
+        <div className="guest-wall-actions"><button className="primary" onClick={() => openAuth("signup")}>Create new account</button><button className="outline" onClick={() => openAuth("login")}>Log in</button></div>
+        <small>Join the community. It's free.</small>
+      </div>
+    </div>
+    {authOpen && <div className="modal-backdrop auth-backdrop" onClick={() => setAuthOpen(false)}>
+      <section className="auth-modal auth-modal-photo" onClick={e => e.stopPropagation()}>
+        <button className="modal-close" onClick={() => setAuthOpen(false)} aria-label="Close"><X/></button>
+        <div className="auth-modal-image"><img src="/welcome-couple.jpg" alt="Welcome to All In One"/></div>
+        <div className="auth-modal-content">
+          <div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div>
+          <h2>{authMode === "login" ? "Welcome back" : "Create your account"}</h2>
+          <p>{authMode === "login" ? "Log in to reconnect with your community." : "Join people sharing moments and conversations."}</p>
+          <form onSubmit={submitAuth}>
+            {authMode === "signup" && <label>Full name<input required autoComplete="name" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Your full name"/></label>}
+            <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label>
+            <label>Password<input type="password" autoComplete={authMode === "login" ? "current-password" : "new-password"} minLength="8" required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+            {authError && <div className="error-text">{authError}</div>}
+            <button className="primary full auth-submit" disabled={busy}>{busy ? "Please wait…" : authMode === "login" ? "Log in" : "Create new account"}</button>
+          </form>
+          <div className="auth-switch">{authMode === "login" ? "Don't have an account?" : "Already have an account?"} <button onClick={() => { setAuthMode(authMode === "login" ? "signup" : "login"); setAuthError(""); }}>{authMode === "login" ? "Create new account" : "Log in"}</button></div>
+          <small className="secure-note">Secure sign-in powered by Appwrite</small>
+        </div>
+      </section>
+    </div>}
+  </div>;
   const guestLock = false;
   return <div className="app-shell">
     <header className="topbar">
