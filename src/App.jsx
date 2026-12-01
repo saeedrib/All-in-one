@@ -2,11 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Video, Smile, Heart, MessageCircle, Share2, MoreHorizontal, Compass, LogOut, X, Menu, Camera, Send, Users, ShieldCheck } from "lucide-react";
 import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, ID } from "./lib/appwrite";
 
-const demoPosts = [
-  { $id: "demo1", user_id: "allinone", author: "All In One Community", content: "Welcome to All In One! This is your space to connect, share moments and discover people. Create your first post today. 👋", created_at: new Date().toISOString(), media_url: "", likes: 18 },
-  { $id: "demo2", user_id: "creator", author: "Community Updates", content: "A good community starts with kindness. Follow people you know, share useful updates and keep conversations respectful. 💙", created_at: new Date(Date.now()-3600000).toISOString(), media_url: "", likes: 9 }
-];
-
 function Avatar({ name = "A", url, size = "md" }) {
   return <div className={`avatar ${size}`}>{url ? <img src={url} alt="" /> : (name.trim()[0] || "A").toUpperCase()}</div>;
 }
@@ -20,7 +15,8 @@ function timeAgo(value) {
 
 export default function App() {
   const [user, setUser] = useState(null);
-  const [feed, setFeed] = useState(demoPosts);
+  const [feed, setFeed] = useState([]);
+  const [feedLoading, setFeedLoading] = useState(true);
   const [page, setPage] = useState("Home");
   const [authMode, setAuthMode] = useState("login");
   const [authOpen, setAuthOpen] = useState(false);
