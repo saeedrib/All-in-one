@@ -321,7 +321,8 @@ export async function joinGroup(user, group) {
     permissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
   });
   if (group.privacy === "private") {
-    const permissions = [...(group.$permissions || []), Permission.read(Role.user(user.$id))];
+    const ownRead = Permission.read(Role.user(user.$id));
+    const permissions = (group.$permissions || []).includes(ownRead) ? group.$permissions : [...(group.$permissions || []), ownRead];
     await tables.updateRow({ databaseId, tableId: "groups", rowId: group.$id, permissions });
   }
   return member;
@@ -423,6 +424,9 @@ export async function respondToGroupInvite(user, invite, accept) {
     return group;
   }
   await tables.updateRow({ databaseId, tableId: "group_invites", rowId: invite.$id, data: { status: "declined" } });
+  const groupResult = await tables.listRows({ databaseId, tableId: "groups", queries: [Query.equal("$id", invite.group_id), Query.limit(1)] }).catch(() => ({ rows: [] }));
+  const group = groupResult.rows?.[0];
+  if (group?.privacy === "private") { const ownRead = Permission.read(Role.user(user.$id)); await tables.updateRow({ databaseId, tableId: "groups", rowId: group.$id, permissions: (group.$permissions || []).filter(item => item !== ownRead) }); }
   return true;
 }
 export async function listPageFollowersWithProfiles(pageId) {
