@@ -417,3 +417,72 @@
 .community-followers>div span{font-size:13px;font-weight:700}
 .community-followers .avatar{width:34px;height:34px}
 @media(max-width:700px){.mobile-nav{grid-template-columns:repeat(5,minmax(0,1fr))}.group-invite-tools{grid-template-columns:1fr}.group-invite-tools>b{grid-column:auto}}
+
+
+/* Readable Facebook-inspired typography and reactions */
+:root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.app-shell,.auth-gate,.auth-modal,.auth-modal-content{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.post-author b{font-size:15px;font-weight:700}
+.post-author span{font-size:13px}
+.post-copy{font-size:16px;line-height:1.55}
+.post-stats,.post-stats button{font-size:13px}
+.post-action{font-size:14px;font-weight:650;min-height:46px}
+.comment-content b{font-size:14px}
+.comment-content p{font-size:15px;line-height:1.45}
+.comment-form input{font-size:15px;min-height:44px}
+.reaction-control{position:relative;display:flex;align-items:center;justify-content:center;min-width:0}
+.reaction-control>.post-action{flex:1}
+.reaction-more{width:22px;min-width:22px;height:36px;border:0;border-radius:8px;background:transparent;color:#65676b;font-size:17px}
+.reaction-picker{position:absolute;z-index:12;bottom:48px;left:50%;transform:translateX(-50%);display:flex;gap:7px;padding:8px 11px;background:#fff;border:1px solid #e4e6eb;border-radius:30px;box-shadow:0 5px 22px #0002;animation:reactionPop .14s ease-out}
+.reaction-choice{width:42px;height:42px;border:0;border-radius:50%;background:#f0f2f5;font-size:25px;display:grid;place-items:center;transition:transform .12s}
+.reaction-choice:hover{transform:scale(1.2)}
+.reaction-like-icon{font-size:19px;line-height:1}
+@keyframes reactionPop{from{opacity:0;transform:translate(-50%,8px) scale(.92)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+.chat-list-title{font-size:15px}
+.chat-person b{font-size:15px;line-height:1.35}
+.chat-person small{font-size:13px}
+.chat-window-head b{font-size:16px}
+.message-bubble p{font-size:16px;line-height:1.5}
+.message-bubble small{font-size:12px}
+.message-form input{font-size:16px;min-height:46px}
+.chat-empty b{font-size:17px}
+.chat-empty span{font-size:14px}
+.auth-modal-photo{grid-template-columns:.82fr 1.18fr;align-items:stretch}
+.auth-modal-image,.auth-modal-image img{min-height:590px}
+.auth-modal-content{padding:clamp(26px,4vw,48px)}
+.auth-modal-content h2{font-size:30px;line-height:1.2}
+.auth-modal-content>p{font-size:16px}
+.auth-modal-content form label{font-size:15px}
+.auth-modal-content form input{height:52px;font-size:16px}
+.auth-modal-content .auth-switch{font-size:15px}
+@media(max-width:700px){
+ .chat-layout{grid-template-columns:minmax(0,1fr)}
+ .chat-list-title{font-size:17px}
+ .chat-person{padding:11px 9px;gap:10px}
+ .chat-person b{font-size:16px}
+ .chat-person small{font-size:14px}
+ .chat-window-head b{font-size:17px}
+ .message-bubble p{font-size:16px}
+ .message-bubble small{font-size:12px}
+ .message-form input{font-size:16px;height:48px}
+ .auth-modal-photo{display:grid!important;grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr);width:min(96vw,760px);max-height:88dvh;overflow:auto}
+ .auth-modal-image{height:100%;min-height:460px;max-height:none}
+ .auth-modal-image img{height:100%;min-height:460px;max-height:none;object-fit:cover;object-position:57% center}
+ .auth-modal-content{padding:20px 16px;min-width:0}
+ .auth-modal-content .auth-brand{font-size:17px;gap:7px;margin-bottom:15px}
+ .auth-modal-content .brand-mark{width:34px;height:34px;border-radius:11px}
+ .auth-modal-content h2{font-size:22px}
+ .auth-modal-content>p{font-size:13px;line-height:1.45;margin-bottom:15px}
+ .auth-modal-content form{gap:11px}
+ .auth-modal-content form label{font-size:12px;gap:5px}
+ .auth-modal-content form input{height:44px;padding:0 10px;font-size:14px}
+ .auth-submit{height:46px;font-size:14px}
+ .auth-modal-content .auth-switch{font-size:12px;margin-top:13px}
+ .auth-modal-content .secure-note{font-size:10px;margin-top:12px}
+}
+@media(max-width:390px){
+ .auth-modal-photo{grid-template-columns:minmax(0,.62fr) minmax(0,1.38fr);width:98vw}
+ .auth-modal-content{padding:16px 12px}
+ .auth-modal-content h2{font-size:20px}
+ .auth-modal-content form input{height:42px}
+}
