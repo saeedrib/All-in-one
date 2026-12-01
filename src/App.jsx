@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Home, Search, Bell, UserRound, ImagePlus, Heart, MessageCircle, Share2, MoreHorizontal, Compass, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, UserPlus, LogOut, Check } from "lucide-react";
+import { Home, Search, Bell, UserRound, ImagePlus, Heart, MessageCircle, Share2, MoreHorizontal, Compass, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
+import { ID } from "appwrite";
 import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead } from "./lib/appwrite";
 
 function Avatar({ name = "Member", url, size = "" }) {
@@ -122,7 +123,7 @@ export default function App() {
       if (!isConfigured) throw new Error("Appwrite settings ba su kammala ba.");
       if (authMode === "signup") {
         if (!displayName.trim()) throw new Error("Shigar da sunanka.");
-        await account.create({ userId: (await import("appwrite")).ID.unique(), email, password, name: displayName.trim() });
+        await account.create({ userId: ID.unique(), email, password, name: displayName.trim() });
       }
       await account.createEmailPasswordSession({ email, password });
       const signedIn = await account.get();
@@ -146,7 +147,7 @@ export default function App() {
     const opening = !openComments[postId];
     setOpenComments(old => ({ ...old, [postId]: opening }));
     if (opening && !commentsByPost[postId]) {
-      try { setCommentsByPost(old => ({ ...old, [postId]: await listComments(postId) })); }
+      try { const rows = await listComments(postId); setCommentsByPost(old => ({ ...old, [postId]: rows })); }
       catch (err) { setNotice("Ba a iya loda comments ba."); }
     }
   }
