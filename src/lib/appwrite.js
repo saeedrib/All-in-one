@@ -126,6 +126,29 @@ export async function toggleLike(user, postId) {
   return true;
 }
 
+export async function setPostReaction(user, postId, reaction) {
+  if (!["Like", "Love"].includes(reaction)) throw new Error("Choose a valid reaction.");
+  const result = await tables.listRows({
+    databaseId, tableId: "likes",
+    queries: [Query.equal("post_id", postId), Query.equal("user_id", user.$id), Query.limit(1)]
+  });
+  const existing = result.rows?.[0];
+  if (existing?.reaction === reaction || (!existing?.reaction && reaction === "Like")) {
+    await tables.deleteRow({ databaseId, tableId: "likes", rowId: existing.$id });
+    return null;
+  }
+  if (existing) {
+    await tables.updateRow({ databaseId, tableId: "likes", rowId: existing.$id, data: { reaction } });
+  } else {
+    await tables.createRow({
+      databaseId, tableId: "likes", rowId: ID.unique(),
+      data: { post_id: postId, user_id: user.$id, reaction, created_at: new Date().toISOString() },
+      permissions: await interactionPermissions(user, postId)
+    });
+  }
+  return reaction;
+}
+
 export async function countLikes(postId) {
   const result = await tables.listRows({
     databaseId, tableId: "likes",
