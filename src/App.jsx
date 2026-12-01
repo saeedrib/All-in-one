@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Heart, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
 import { ID } from "appwrite";
-import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead } from "./lib/appwrite";
+import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages } from "./lib/appwrite";
 
 function Avatar({ name = "Member", url, size = "" }) {
   const initial = (name || "M").trim().slice(0, 1).toUpperCase();
@@ -56,6 +56,11 @@ export default function App() {
   const [profileTab, setProfileTab] = useState("Posts");
   const [profileName, setProfileName] = useState("");
   const [profileBio, setProfileBio] = useState("");
+  const [profileDetails, setProfileDetails] = useState({ location: "", website: "", work: "", education: "" });
+  const [groupForm, setGroupForm] = useState({ name: "", description: "", privacy: "public" });
+  const [pageForm, setPageForm] = useState({ name: "", category: "", description: "" });
+  const [myGroups, setMyGroups] = useState([]);
+  const [myPages, setMyPages] = useState([]);
   const [editingProfile, setEditingProfile] = useState(false);
   const [conversations, setConversations] = useState([]);
   const [activeConversation, setActiveConversation] = useState(null);
@@ -82,12 +87,17 @@ export default function App() {
       listPeople(user.$id),
       listConversations(user.$id),
       listFollowers(user.$id),
-      listNotifications(user.$id)
-    ]).then(([p, posts, likes, follows, members, chats, followerRows, noticeRows]) => {
+      listNotifications(user.$id),
+      listMyGroups(user.$id),
+      listMyPages(user.$id)
+    ]).then(([p, posts, likes, follows, members, chats, followerRows, noticeRows, groups, pages]) => {
       if (!alive) return;
       setProfile(p);
       setProfileName(p.display_name || user.name || "");
       setProfileBio(p.bio || "");
+      setProfileDetails({ location: p.location || "", website: p.website || "", work: p.work || "", education: p.education || "" });
+      setMyGroups(groups.map(m => m.group_id));
+      setMyPages(pages);
       setFeed(posts);
       setLiked(likes.map(x => x.post_id));
       setFollowing(follows.map(x => x.following_id));
@@ -124,6 +134,7 @@ export default function App() {
   const myPosts = useMemo(() => feed.filter(p => p.user_id === user?.$id), [feed, user]);
   const followedPeople = useMemo(() => people.filter(p => following.includes(p.user_id)), [people, following]);
   const friendPeople = useMemo(() => people.filter(p => following.includes(p.user_id) && followers.includes(p.user_id)), [people, following, followers]);
+  const chatEligiblePeople = useMemo(() => people.filter(p => followers.includes(p.user_id)), [people, followers]);
 
   function openAuth(mode = "login") {
     setAuthMode(mode); setAuthError(""); setAuthOpen(true);
@@ -246,11 +257,20 @@ export default function App() {
   async function saveProfile(e) {
     e.preventDefault();
     try {
-      const updated = await updateProfile(user, profileName, profileBio);
+      const updated = await updateProfile(user, { display_name: profileName, bio: profileBio, ...profileDetails });
       setProfile(updated); setEditingProfile(false); setNotice("An sabunta profile.");
     } catch (err) { setNotice("Ba a iya sabunta profile ba."); }
   }
+  async function handleProfileImage(file, kind) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return setNotice("Please choose an image file.");
+    try { const updated = await uploadProfileImage(user, file, kind); setProfile(updated); setNotice(kind === "cover" ? "Cover photo updated." : "Profile photo updated."); }
+    catch (err) { setNotice(err.message || "Could not upload image."); }
+  }
+  async function submitGroup(e) { e.preventDefault(); try { const row = await createGroup(user, groupForm.name, groupForm.description, groupForm.privacy); setMyGroups(old => [...old, row.$id]); setGroupForm({ name: "", description: "", privacy: "public" }); setNotice("Group created successfully."); } catch (err) { setNotice(err.message || "Could not create group."); } }
+  async function submitPage(e) { e.preventDefault(); try { const row = await createPage(user, pageForm.name, pageForm.category, pageForm.description); setMyPages(old => [row, ...old]); setPageForm({ name: "", category: "", description: "" }); setNotice("Page created successfully."); } catch (err) { setNotice(err.message || "Could not create page."); } }
   async function startChat(person) {
+    if (!followers.includes(person.user_id)) { setNotice("Only people who follow you can chat with you."); return; }
     try {
       const conv = await getOrCreateConversation(user, person.user_id);
       setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); setPage("Chat");
@@ -272,7 +292,8 @@ export default function App() {
     return people.find(p => p.user_id === id) || { user_id: id, display_name: "Member" };
   }
 
-  const guestLock = !user && page !== "Home";
+  if (!user) return <div className="auth-gate"><div className="auth-gate-card"><div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div><h1>Connect with friends and the world around you.</h1><p>Join the community to share posts, photos and messages.</p><div className="guest-wall-actions"><button className="primary" onClick={() => openAuth("signup")}>Create new account</button><button className="outline" onClick={() => openAuth("login")}>Log in</button></div></div>{authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><section className="auth-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)} aria-label="Close"><X/></button><div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div><h2>{authMode === "login" ? "Welcome back" : "Create an account"}</h2><p>{authMode === "login" ? "Log in to see what is happening." : "Join the community and connect with people."}</p><form onSubmit={submitAuth}>{authMode === "signup" && <label>Your name<input required value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Full name"/></label>}<label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" minLength="8" required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{authError && <div className="error-text">{authError}</div>}<button className="primary full" disabled={busy}>{busy ? "Please wait…" : authMode === "login" ? "Log in" : "Create account"}</button></form><div className="auth-switch">{authMode === "login" ? "Don't have an account?" : "Already have an account?"} <button onClick={() => { setAuthMode(authMode === "login" ? "signup" : "login"); setAuthError(""); }}>{authMode === "login" ? "Sign up" : "Log in"}</button></div><small className="secure-note">Secure sign-in powered by Appwrite</small></section></div>}</div>;
+  const guestLock = false;
   return <div className="app-shell">
     <header className="topbar">
       <button className="brand" onClick={() => setPage("Home")}><span className="brand-mark">A</span><span>All In One</span></button>
@@ -332,7 +353,7 @@ export default function App() {
               <div className="chat-list-title">Conversations</div>
               {conversations.map(conv => { const person = personForConversation(conv); return <button key={conv.$id} className={activeConversation?.$id === conv.$id ? "chat-person active" : "chat-person"} onClick={() => { setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); }}><Avatar name={person.display_name}/><span><b>{person.display_name || "Member"}</b><small>{conv.last_message || "Start chatting"}</small></span></button>; })}
               <div className="chat-list-title">Start a new chat</div>
-              {people.slice(0, 12).map(person => <button key={person.$id} className="chat-person" onClick={() => startChat(person)}><Avatar name={person.display_name}/><span><b>{person.display_name || "Member"}</b><small>Send a message</small></span><MessageCircle size={16}/></button>)}
+              {chatEligiblePeople.slice(0, 100).map(person => <button key={person.$id} className="chat-person" onClick={() => startChat(person)}><Avatar name={person.display_name}/><span><b>{person.display_name || "Member"}</b><small>Send a message</small></span><MessageCircle size={16}/></button>)}
             </div>
             <div className="chat-window">
               {activeConversation && chatTarget ? <><div className="chat-window-head"><button className="chat-back" onClick={() => setChatMobileOpen(false)}><ArrowLeft size={19}/></button><Avatar name={chatTarget.display_name}/><b>{chatTarget.display_name || "Member"}</b></div><div className="message-list">{messages.map(m => <div key={m.$id} className={m.sender_id === user.$id ? "message-bubble mine" : "message-bubble"}><p>{m.content}</p><small>{ago(m.created_at || m.$createdAt)} {m.sender_id === user.$id && m.is_read ? "· Seen" : ""}</small></div>)}</div><form className="message-form" onSubmit={sendChat}><input aria-label="Write message" placeholder="Write a message…" value={messageDraft} onChange={e => setMessageDraft(e.target.value)}/><button className="primary" disabled={!messageDraft.trim()} aria-label="Send message"><Send size={18}/></button></form></> : <div className="chat-empty"><MessageSquare size={38}/><b>Zaɓi mutum domin fara chat</b><span>Saƙonninka na sirri za su bayyana a nan.</span></div>}
