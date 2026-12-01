@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Heart, MessageCircle, Share2, MoreHorizontal, Compass, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
 import { ID } from "appwrite";
-import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead } from "./lib/appwrite";
+import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead } from "./lib/appwrite";
 
 function Avatar({ name = "Member", url, size = "" }) {
   const initial = (name || "M").trim().slice(0, 1).toUpperCase();
@@ -46,6 +46,8 @@ export default function App() {
   const [commentDrafts, setCommentDrafts] = useState({});
   const [people, setPeople] = useState([]);
   const [following, setFollowing] = useState([]);
+  const [followers, setFollowers] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [search, setSearch] = useState("");
   const [profileTab, setProfileTab] = useState("Posts");
   const [profileName, setProfileName] = useState("");
@@ -75,7 +77,7 @@ export default function App() {
       listMyFollows(user.$id),
       listPeople(user.$id),
       listConversations(user.$id)
-    ]).then(([p, posts, likes, follows, members, chats]) => {
+    ]).then(([p, posts, likes, follows, members, chats, followerRows, noticeRows]) => {
       if (!alive) return;
       setProfile(p);
       setProfileName(p.display_name || user.name || "");
@@ -112,7 +114,7 @@ export default function App() {
 
   const searchedPeople = useMemo(() => people.filter(p => (p.display_name || "").toLowerCase().includes(search.toLowerCase())), [people, search]);
   const myPosts = useMemo(() => feed.filter(p => p.user_id === user?.$id), [feed, user]);
-  const followedPeople = useMemo(() => people.filter(p => following.includes(p.user_id)), [people, following]);
+  const followedPeople = useMemo(() => people.filter(p => following.includes(p.user_id)), [people, following]);\n  const friendPeople = useMemo(() => people.filter(p => following.includes(p.user_id) && followers.includes(p.user_id)), [people, following, followers]);
 
   function openAuth(mode = "login") {
     setAuthMode(mode); setAuthError(""); setAuthOpen(true);
@@ -140,7 +142,7 @@ export default function App() {
     try {
       const yes = await toggleLike(user, postId);
       setLiked(old => yes ? [...old, postId] : old.filter(id => id !== postId));
-      setLikeCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) + (yes ? 1 : -1)) }));
+      setLikeCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) + (yes ? 1 : -1)) }));\n      if (yes) { const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "like", (profile?.display_name || user.name || "Someone") + " ya yi like a post dinka.", postId).catch(() => {}); }
     } catch (err) { setNotice(err.message || "Like bai yi aiki ba."); }
   }
   async function toggleComments(postId) {
@@ -157,7 +159,7 @@ export default function App() {
     if (!content) return;
     try {
       const row = await addComment(user, postId, content);
-      setCommentsByPost(old => ({ ...old, [postId]: [...(old[postId] || []), { ...row, author: profile?.display_name || user.name }] }));
+      setCommentsByPost(old => ({ ...old, [postId]: [...(old[postId] || []), { ...row, author: profile?.display_name || user.name }] }));\n      const target = feed.find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "comment", (profile?.display_name || user.name || "Someone") + " yayi comment a post dinka.", postId).catch(() => {});
       setCommentDrafts(old => ({ ...old, [postId]: "" }));
     } catch (err) { setNotice(err.message || "Ba a aika comment ba."); }
   }
@@ -213,7 +215,7 @@ export default function App() {
   async function followPerson(targetId) {
     try {
       const yes = await toggleFollow(user, targetId);
-      setFollowing(old => yes ? [...old, targetId] : old.filter(id => id !== targetId));
+      setFollowing(old => yes ? [...old, targetId] : old.filter(id => id !== targetId));\n      if (yes) createNotification(targetId, user.$id, "follow", (profile?.display_name || user.name || "Someone") + " ya fara following dinka.", "").catch(() => {});
     } catch (err) { setNotice("Ba a iya sabunta follow ba."); }
   }
   async function saveProfile(e) {
@@ -297,7 +299,7 @@ export default function App() {
             <Avatar name={profile?.display_name || user.name} size="xl"/>
             <div className="profile-actions"><button className="outline" onClick={() => setEditingProfile(!editingProfile)}><Edit3 size={15}/> {editingProfile ? "Cancel" : "Edit profile"}</button></div>
             <h1>{profile?.display_name || user.name || "Member"}</h1><p className="profile-bio">{profile?.bio || "Barka da zuwa profile dina na All In One."}</p>
-            <div className="profile-counts"><span><b>{myPosts.length}</b> posts</span><span><b>{followedPeople.length}</b> following</span></div>
+            <div className="profile-counts"><span><b>{myPosts.length}</b> posts</span><span><b>{friendPeople.length}</b> friends</span></div>
             {editingProfile && <form className="profile-edit-form" onSubmit={saveProfile}><label>Display name<input value={profileName} onChange={e => setProfileName(e.target.value)} required/></label><label>Bio<textarea value={profileBio} onChange={e => setProfileBio(e.target.value)} rows="3" maxLength="160"/></label><button className="primary">Save profile</button></form>}
           </div>
           <div className="profile-tabs"><button className={profileTab === "Posts" ? "active" : ""} onClick={() => setProfileTab("Posts")}>Posts</button><button className={profileTab === "Replies" ? "active" : ""} onClick={() => setProfileTab("Replies")}>Replies</button></div>
@@ -319,7 +321,7 @@ export default function App() {
           </div>
         </section>}
 
-        {!guestLock && page === "Notifications" && <section className="empty card"><Bell size={32}/><h2>Notifications</h2><b>Babu sabon sanarwa</b><p>Idan wani ya yi hulɗa da post ɗinka, sanarwa za ta bayyana a nan.</p></section>}
+        {!guestLock && page === "Notifications" && <section className="notifications-page"><div className="page-heading"><div><span className="eyebrow">YOUR ACTIVITY</span><h1>Notifications</h1><p>Sabbin abubuwan da suka shafe ka.</p></div></div>{notifications.length ? <div className="notification-list card">{notifications.map(item => <button key={item.$id} className={item.is_read ? "notification-item" : "notification-item unread"} onClick={() => { markNotificationRead(item.$id).catch(() => {}); setNotifications(old => old.map(n => n.$id === item.$id ? { ...n, is_read: true } : n)); if (item.target_id) setPage("Home"); }}><span className="notification-icon">{item.kind === "like" ? <Heart size={18}/> : item.kind === "comment" ? <MessageCircle size={18}/> : <Users size={18}/>}</span><span><b>{item.message}</b><small>{ago(item.created_at || item.$createdAt)}</small></span></button>)}</div> : <div className="empty card"><Bell size={32}/><b>Babu sabon sanarwa</b><p>Like, comment ko follow da aka yi maka zai bayyana a nan.</p></div>}</section>}
       </main>
 
       <aside className="rightbar"><div className="right-card"><span className="eyebrow">ALL IN ONE</span><h3>Haɗuwa. Raba ra'ayi. Abota.</h3><p>Wuri guda domin sadarwa da al'umma cikin mutunci.</p><div className="mini-stat"><span><Users size={16}/> Community first</span><Check size={18}/></div></div><div className="right-note">Ka kasance mai mutunta kowa. Ka kiyaye bayananka.</div></aside>
