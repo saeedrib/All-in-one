@@ -37,15 +37,27 @@ export async function ensureProfile(user) {
 }
 
 export async function loadFeed() {
-  const [postResult, profileResult] = await Promise.all([
-    tables.listRows({ databaseId, tableId: "posts", queries: [Query.orderDesc("$createdAt"), Query.limit(40)] }),
-    tables.listRows({ databaseId, tableId: "profiles", queries: [Query.limit(100)] }).catch(() => ({ rows: [] }))
+  const [postResult] = await Promise.all([
+    tables.listRows({ databaseId, tableId: "posts", queries: [Query.isNull("group_id"), Query.isNull("page_id"), Query.orderDesc("created_at"), Query.limit(30)], ttl: 8 })
   ]);
+  const rows = postResult.rows || [];
+  const ids = [...new Set(rows.map(row => row.user_id))];
+  if (!ids.length) return [];
+  const profileResult = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.equal("user_id", ids), Query.limit(100)], ttl: 20 }).catch(() => ({ rows: [] }));
   const profiles = new Map((profileResult.rows || []).map(p => [p.user_id, p]));
-  return (postResult.rows || []).map(row => ({ ...row, author: profiles.get(row.user_id)?.display_name || "All In One Member", author_avatar: profiles.get(row.user_id)?.avatar_url || "" }));
+  return rows.map(row => ({ ...row, author: profiles.get(row.user_id)?.display_name || "All In One Member", author_avatar: profiles.get(row.user_id)?.avatar_url || "" }));
 }
 
-export async function publishPost(user, content, file) {
+export async function countLikesForPosts(postIds) {
+  if (!postIds.length) return {};
+  const result = await tables.listRows({ databaseId, tableId: "likes", queries: [Query.equal("post_id", postIds), Query.limit(500)], ttl: 5 });
+  return (result.rows || []).reduce((counts, row) => {
+    counts[row.post_id] = (counts[row.post_id] || 0) + 1;
+    return counts;
+  }, {});
+}
+
+export async function publishPost(user, content, file, context = {}) {
   let mediaUrl = "";
   let mediaType = "none";
   if (file) {
@@ -53,25 +65,20 @@ export async function publishPost(user, content, file) {
     mediaUrl = storage.getFileView({ bucketId, fileId: uploaded.$id }).toString();
     mediaType = file.type.startsWith("video/") ? "video" : "image";
   }
-  return tables.createRow({
-    databaseId, tableId: "posts", rowId: ID.unique(),
-    data: { user_id: user.$id, content: content.trim(), media_url: mediaUrl, media_type: mediaType, created_at: new Date().toISOString() },
-    permissions: ownerPermissions(user.$id)
-  });
+  const data = { user_id: user.$id, content: content.trim(), media_url: mediaUrl, media_type: mediaType, created_at: new Date().toISOString() };
+  if (context.groupId) data.group_id = context.groupId;
+  if (context.pageId) data.page_id = context.pageId;
+  const permissions = context.groupPermissions || ownerPermissions(user.$id);
+  return tables.createRow({ databaseId, tableId: "posts", rowId: ID.unique(), data, permissions });
 }
 
 export async function listComments(postId) {
-  const result = await tables.listRows({
-    databaseId, tableId: "comments",
-    queries: [Query.equal("post_id", postId), Query.orderAsc("$createdAt"), Query.limit(50)]
-  });
+  const result = await tables.listRows({ databaseId, tableId: "comments", queries: [Query.equal("post_id", postId), Query.orderAsc("created_at"), Query.limit(50)], ttl: 8 });
   const rows = result.rows || [];
-  const userIds = [...new Set(rows.map(row => row.user_id))];
-  const profiles = await Promise.all(userIds.map(async userId => {
-    const found = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.equal("user_id", userId), Query.limit(1)] }).catch(() => ({ rows: [] }));
-    return [userId, found.rows?.[0]];
-  }));
-  const names = new Map(profiles);
+  const ids = [...new Set(rows.map(row => row.user_id))];
+  if (!ids.length) return [];
+  const profiles = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.equal("user_id", ids), Query.limit(100)], ttl: 20 }).catch(() => ({ rows: [] }));
+  const names = new Map((profiles.rows || []).map(p => [p.user_id, p]));
   return rows.map(row => ({ ...row, author: names.get(row.user_id)?.display_name || "Member", author_avatar: names.get(row.user_id)?.avatar_url || "" }));
 }
 
@@ -263,4 +270,107 @@ export async function listMyGroups(userId) {
 export async function listMyPages(userId) {
   const result = await tables.listRows({ databaseId, tableId: "pages", queries: [Query.equal("owner_id", userId), Query.limit(100)] });
   return result.rows || [];
+}
+
+
+/* Groups and Pages */
+export async function listGroups() {
+  const result = await tables.listRows({ databaseId, tableId: "groups", queries: [Query.orderDesc("created_at"), Query.limit(50)], ttl: 10 });
+  return result.rows || [];
+}
+export async function listPages() {
+  const result = await tables.listRows({ databaseId, tableId: "pages", queries: [Query.orderDesc("created_at"), Query.limit(50)], ttl: 10 });
+  return result.rows || [];
+}
+export async function listMyPageFollows(userId) {
+  const result = await tables.listRows({ databaseId, tableId: "page_followers", queries: [Query.equal("user_id", userId), Query.limit(100)], ttl: 5 });
+  return (result.rows || []).map(row => row.page_id);
+}
+export async function listPageFollowers(pageId) {
+  const result = await tables.listRows({ databaseId, tableId: "page_followers", queries: [Query.equal("page_id", pageId), Query.limit(200)], ttl: 5 });
+  return result.rows || [];
+}
+export async function togglePageFollow(user, page) {
+  const result = await tables.listRows({ databaseId, tableId: "page_followers", queries: [Query.equal("page_id", page.$id), Query.equal("user_id", user.$id), Query.limit(1)] });
+  if (result.rows?.[0]) {
+    await tables.deleteRow({ databaseId, tableId: "page_followers", rowId: result.rows[0].$id });
+    return false;
+  }
+  await tables.createRow({
+    databaseId, tableId: "page_followers", rowId: ID.unique(),
+    data: { page_id: page.$id, user_id: user.$id, created_at: new Date().toISOString() },
+    permissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
+  });
+  return true;
+}
+export async function listGroupMembers(groupId) {
+  const result = await tables.listRows({ databaseId, tableId: "group_members", queries: [Query.equal("group_id", groupId), Query.limit(200)], ttl: 5 });
+  const rows = result.rows || [];
+  const ids = [...new Set(rows.map(row => row.user_id))];
+  if (!ids.length) return [];
+  const profiles = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.equal("user_id", ids), Query.limit(200)], ttl: 20 }).catch(() => ({ rows: [] }));
+  const byId = new Map((profiles.rows || []).map(p => [p.user_id, p]));
+  return rows.map(row => ({ ...row, ...(byId.get(row.user_id) || {}) }));
+}
+export async function joinGroup(user, group) {
+  const found = await tables.listRows({ databaseId, tableId: "group_members", queries: [Query.equal("group_id", group.$id), Query.equal("user_id", user.$id), Query.limit(1)] });
+  if (found.rows?.[0]) return found.rows[0];
+  const member = await tables.createRow({
+    databaseId, tableId: "group_members", rowId: ID.unique(),
+    data: { group_id: group.$id, user_id: user.$id, role: "member", created_at: new Date().toISOString() },
+    permissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
+  });
+  if (group.privacy === "private") {
+    const permissions = [...(group.$permissions || []), Permission.read(Role.user(user.$id))];
+    await tables.updateRow({ databaseId, tableId: "groups", rowId: group.$id, permissions });
+  }
+  return member;
+}
+export async function leaveGroup(user, group) {
+  if (group.owner_id === user.$id) throw new Error("The group owner cannot leave. Transfer ownership or delete the group.");
+  const found = await tables.listRows({ databaseId, tableId: "group_members", queries: [Query.equal("group_id", group.$id), Query.equal("user_id", user.$id), Query.limit(1)] });
+  if (found.rows?.[0]) await tables.deleteRow({ databaseId, tableId: "group_members", rowId: found.rows[0].$id });
+  if (group.privacy === "private") {
+    const ownRead = Permission.read(Role.user(user.$id));
+    const permissions = (group.$permissions || []).filter(item => item !== ownRead);
+    await tables.updateRow({ databaseId, tableId: "groups", rowId: group.$id, permissions });
+  }
+  return true;
+}
+export async function loadCommunityPosts(field, id) {
+  if (!["group_id", "page_id"].includes(field)) throw new Error("Invalid community feed.");
+  const result = await tables.listRows({ databaseId, tableId: "posts", queries: [Query.equal(field, id), Query.orderDesc("created_at"), Query.limit(30)], ttl: 5 });
+  const rows = result.rows || [];
+  const ids = [...new Set(rows.map(row => row.user_id))];
+  if (!ids.length) return [];
+  const profiles = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.equal("user_id", ids), Query.limit(100)], ttl: 20 }).catch(() => ({ rows: [] }));
+  const byId = new Map((profiles.rows || []).map(p => [p.user_id, p]));
+  return rows.map(row => ({ ...row, author: byId.get(row.user_id)?.display_name || "Member", author_avatar: byId.get(row.user_id)?.avatar_url || "" }));
+}
+export async function getGroupPostPermissions(group) {
+  if (group.privacy !== "private") return [Permission.read(Role.users()), Permission.update(Role.user(group.owner_id)), Permission.delete(Role.user(group.owner_id))];
+  const members = await listGroupMembers(group.$id);
+  return members.flatMap(member => [Permission.read(Role.user(member.user_id)), ...(member.role === "admin" ? [Permission.update(Role.user(member.user_id)), Permission.delete(Role.user(member.user_id))] : [])]);
+}
+export async function updateGroup(groupId, data) {
+  return tables.updateRow({ databaseId, tableId: "groups", rowId: groupId, data });
+}
+export async function updatePage(pageId, data) {
+  return tables.updateRow({ databaseId, tableId: "pages", rowId: pageId, data });
+}
+export async function deleteGroup(groupId) {
+  const [members, posts] = await Promise.all([
+    tables.listRows({ databaseId, tableId: "group_members", queries: [Query.equal("group_id", groupId), Query.limit(500)] }),
+    tables.listRows({ databaseId, tableId: "posts", queries: [Query.equal("group_id", groupId), Query.limit(500)] })
+  ]);
+  await Promise.all([...(members.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "group_members", rowId: row.$id })), ...(posts.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "posts", rowId: row.$id }))]);
+  return tables.deleteRow({ databaseId, tableId: "groups", rowId: groupId });
+}
+export async function deletePage(pageId) {
+  const [followers, posts] = await Promise.all([
+    tables.listRows({ databaseId, tableId: "page_followers", queries: [Query.equal("page_id", pageId), Query.limit(500)] }),
+    tables.listRows({ databaseId, tableId: "posts", queries: [Query.equal("page_id", pageId), Query.limit(500)] })
+  ]);
+  await Promise.all([...(followers.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "page_followers", rowId: row.$id })), ...(posts.rows || []).map(row => tables.deleteRow({ databaseId, tableId: "posts", rowId: row.$id }))]);
+  return tables.deleteRow({ databaseId, tableId: "pages", rowId: pageId });
 }
