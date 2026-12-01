@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Home, Search, Bell, UserRound, ImagePlus, Heart, MessageCircle, Share2, MoreHorizontal, Compass, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
+import { Home, Search, Bell, UserRound, ImagePlus, Heart, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
 import { ID } from "appwrite";
 import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead } from "./lib/appwrite";
 
@@ -16,7 +16,6 @@ function ago(value) {
 }
 const nav = [
   { name: "Home", icon: Home },
-  { name: "Explore", icon: Compass },
   { name: "Friends", icon: Users },
   { name: "Create", icon: Plus },
   { name: "Chat", icon: MessageSquare },
@@ -29,6 +28,11 @@ export default function App() {
   const [feed, setFeed] = useState([]);
   const [feedLoading, setFeedLoading] = useState(false);
   const [page, setPage] = useState("Home");
+  const [peopleMode, setPeopleMode] = useState("My Friends");
+  const [lightbox, setLightbox] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [chatMobileOpen, setChatMobileOpen] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({ oldPassword: "", newPassword: "", confirmPassword: "" });
   const [authMode, setAuthMode] = useState("login");
   const [authOpen, setAuthOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -138,6 +142,19 @@ export default function App() {
     } catch (err) { setAuthError(err.message || "Ba a iya shiga ba. Ka sake gwadawa."); }
     finally { setBusy(false); }
   }
+  async function changePassword(e) {
+    e.preventDefault();
+    if (passwordForm.newPassword.length < 8) return setNotice("Sabon password ya zama aƙalla haruffa 8.");
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) return setNotice("Sabbin passwords ba su yi daidai ba.");
+    setBusy(true);
+    try {
+      await account.updatePassword({ password: passwordForm.newPassword, oldPassword: passwordForm.oldPassword });
+      setPasswordForm({ oldPassword: "", newPassword: "", confirmPassword: "" });
+      setNotice("An canza password cikin nasara.");
+      setPage("Home");
+    } catch (err) { setNotice(err.message || "Ba a iya canza password ba."); }
+    finally { setBusy(false); }
+  }
   async function logout() {
     try { await account.deleteSession({ sessionId: "current" }); } catch {}
     setUser(null); setPage("Home"); setAuthOpen(false);
@@ -236,7 +253,7 @@ export default function App() {
   async function startChat(person) {
     try {
       const conv = await getOrCreateConversation(user, person.user_id);
-      setActiveConversation(conv); setChatTarget(person); setPage("Chat");
+      setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); setPage("Chat");
       setConversations(await listConversations(user.$id));
     } catch (err) { setNotice(err.message || "Ba a iya bude chat ba. Duba chat permissions."); }
   }
@@ -260,7 +277,7 @@ export default function App() {
     <header className="topbar">
       <button className="brand" onClick={() => setPage("Home")}><span className="brand-mark">A</span><span>All In One</span></button>
       <div className="top-actions">
-        {user ? <><button className="icon-button" aria-label="Notifications" onClick={() => setPage("Notifications")}><Bell size={20}/></button><button className="user-chip" onClick={() => setPage("Profile")}><Avatar name={profile?.display_name || user.name}/></button></> : <button className="login-pill" onClick={() => openAuth("login")}>Log in</button>}
+        <><button className="icon-button" aria-label="Notifications" onClick={() => user ? setPage("Notifications") : openAuth("login")}><Bell size={20}/></button><button className="icon-button" aria-label="More options" onClick={() => setMenuOpen(true)}><MoreVertical size={21}/></button></>
       </div>
     </header>
 
@@ -279,17 +296,11 @@ export default function App() {
           {feedLoading ? <div className="loading-feed card">Ana loda posts…</div> : feed.length ? <div className="feed-list">{feed.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onLike={handleLike} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)}/>)}</div> : <div className="empty card"><MessageCircle size={30}/><b>Babu post tukuna</b><p>Ka fara da wallafa abu na farko.</p><button className="primary" onClick={() => setPage("Create")}>Wallafa post</button></div>}
         </section>}
 
-        {!guestLock && page === "Explore" && <section className="explore-page">
-          <div className="page-heading"><div><span className="eyebrow">DISCOVER</span><h1>Explore</h1><p>Nemo mutane da za ka haɗu da su.</p></div></div>
-          <div className="explore-search"><Search size={19}/><input aria-label="Search members" placeholder="Search people…" value={search} onChange={e => setSearch(e.target.value)}/></div>
-          <div className="people-grid">{searchedPeople.map(person => <PersonCard key={person.$id} person={person} following={following.includes(person.user_id)} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div>
-          {!searchedPeople.length && <div className="empty card"><Users size={28}/><b>Ba a samu mutum ba</b><p>Ka gwada wani suna.</p></div>}
-        </section>}
-
         {!guestLock && page === "Friends" && <section className="friends-page">
-          <div className="page-heading"><div><span className="eyebrow">YOUR CONNECTIONS</span><h1>Friends</h1><p>Mutanen da suke bin ka, kuma kai ma kana bin su.</p></div><span className="count-pill">{friendPeople.length} friends</span></div>
-          {friendPeople.length ? <div className="people-grid">{friendPeople.map(person => <PersonCard key={person.$id} person={person} following={true} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={30}/><b>Ba ka da abokai tukuna</b><p>Ku bi juna domin ku bayyana a jerin Friends. Ka je Explore ka nemo mutane.</p><button className="primary" onClick={() => setPage("Explore")}>Find people</button></div>}
-        </section>}
+          <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Friends</h1><p>Abokanka da mutanen da za ka iya haɗuwa da su.</p></div></div>
+          <div className="people-switch" role="tablist" aria-label="Friends and discover"><button className={peopleMode === "My Friends" ? "active" : ""} onClick={() => setPeopleMode("My Friends")}>My Friends</button><button className={peopleMode === "Discover People" ? "active" : ""} onClick={() => setPeopleMode("Discover People")}>Discover People</button></div>
+          {peopleMode === "Discover People" ? <><div className="explore-search"><Search size={19}/><input aria-label="Search people" placeholder="Search people…" value={search} onChange={e => setSearch(e.target.value)}/></div>{searchedPeople.length ? <div className="people-grid">{searchedPeople.map(person => <PersonCard key={person.$id} person={person} following={following.includes(person.user_id)} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={28}/><b>Ba a samu mutum ba</b><p>Ka gwada wani suna.</p></div>}</> : friendPeople.length ? <div className="people-grid">{friendPeople.map(person => <PersonCard key={person.$id} person={person} following={true} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={30}/><b>Ba ka da abokai tukuna</b><p>Ka bi mutane, su ma su bi ka domin ku zama abokai.</p><button className="primary" onClick={() => setPeopleMode("Discover People")}>Discover People</button></div>}
+        </section>
 
         {!guestLock && page === "Create" && <section className="create-page">
           <div className="page-heading"><div><span className="eyebrow">SHARE A MOMENT</span><h1>Create post</h1><p>Ka raba tunaninka da al'umma.</p></div></div>
