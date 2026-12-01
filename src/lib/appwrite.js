@@ -13,7 +13,7 @@ export { ID, Permission, Role, Query };
 export const isConfigured = Boolean(endpoint && projectId);
 
 const ownerPermissions = (userId) => [
-  Permission.read(Role.any()),
+  Permission.read(Role.users()),
   Permission.update(Role.user(userId)),
   Permission.delete(Role.user(userId))
 ];
@@ -135,4 +135,61 @@ export async function toggleFollow(user, targetUserId) {
     permissions: ownerPermissions(user.$id)
   });
   return true;
+}
+
+
+export async function updatePost(postId, content) {
+  return tables.updateRow({ databaseId, tableId: "posts", rowId: postId, data: { content: content.trim() } });
+}
+export async function deletePost(postId) {
+  return tables.deleteRow({ databaseId, tableId: "posts", rowId: postId });
+}
+export async function updateComment(commentId, content) {
+  return tables.updateRow({ databaseId, tableId: "comments", rowId: commentId, data: { content: content.trim() } });
+}
+export async function deleteComment(commentId) {
+  return tables.deleteRow({ databaseId, tableId: "comments", rowId: commentId });
+}
+export async function updateProfile(user, displayName, bio) {
+  const found = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.equal("user_id", user.$id), Query.limit(1)] });
+  if (found.rows?.length) return tables.updateRow({ databaseId, tableId: "profiles", rowId: found.rows[0].$id, data: { display_name: displayName.trim(), bio: bio.trim() } });
+  return ensureProfile({ ...user, name: displayName.trim() });
+}
+export async function listConversations(userId) {
+  const [one, two] = await Promise.all([
+    tables.listRows({ databaseId, tableId: "conversations", queries: [Query.equal("user_one", userId), Query.limit(100)] }),
+    tables.listRows({ databaseId, tableId: "conversations", queries: [Query.equal("user_two", userId), Query.limit(100)] })
+  ]);
+  return [...(one.rows || []), ...(two.rows || [])].sort((a,b) => new Date(b.updated_at || b.$updatedAt) - new Date(a.updated_at || a.$updatedAt));
+}
+export async function getOrCreateConversation(user, otherUserId) {
+  const [a,b] = await Promise.all([
+    tables.listRows({ databaseId, tableId: "conversations", queries: [Query.equal("user_one", user.$id), Query.equal("user_two", otherUserId), Query.limit(1)] }),
+    tables.listRows({ databaseId, tableId: "conversations", queries: [Query.equal("user_one", otherUserId), Query.equal("user_two", user.$id), Query.limit(1)] })
+  ]);
+  if (a.rows?.[0]) return a.rows[0];
+  if (b.rows?.[0]) return b.rows[0];
+  const now = new Date().toISOString();
+  return tables.createRow({
+    databaseId, tableId: "conversations", rowId: ID.unique(),
+    data: { user_one: user.$id, user_two: otherUserId, last_message: "", updated_at: now },
+    permissions: [Permission.read(Role.user(user.$id)), Permission.read(Role.user(otherUserId)), Permission.update(Role.user(user.$id)), Permission.update(Role.user(otherUserId))]
+  });
+}
+export async function listMessages(conversationId) {
+  const result = await tables.listRows({ databaseId, tableId: "messages", queries: [Query.equal("conversation_id", conversationId), Query.orderAsc("created_at"), Query.limit(200)] });
+  return result.rows || [];
+}
+export async function sendMessage(user, conversation, recipientId, content) {
+  const now = new Date().toISOString();
+  const row = await tables.createRow({
+    databaseId, tableId: "messages", rowId: ID.unique(),
+    data: { conversation_id: conversation.$id, sender_id: user.$id, recipient_id: recipientId, content: content.trim(), is_read: false, created_at: now },
+    permissions: [Permission.read(Role.user(user.$id)), Permission.read(Role.user(recipientId)), Permission.update(Role.user(user.$id)), Permission.update(Role.user(recipientId)), Permission.delete(Role.user(user.$id))]
+  });
+  await tables.updateRow({ databaseId, tableId: "conversations", rowId: conversation.$id, data: { last_message: content.trim(), updated_at: now } });
+  return row;
+}
+export async function markMessageRead(messageId) {
+  return tables.updateRow({ databaseId, tableId: "messages", rowId: messageId, data: { is_read: true } });
 }
