@@ -14,8 +14,7 @@ export const isConfigured = Boolean(endpoint && projectId);
 
 const ownerPermissions = (userId) => [
   Permission.read(Role.users()),
-  Permission.update(Role.user(userId)),
-  Permission.delete(Role.user(userId))
+  Permission.write(Role.user(userId))
 ];
 
 export async function getCurrentUser() {
@@ -50,7 +49,7 @@ export async function publishPost(user, content, file) {
   let mediaUrl = "";
   let mediaType = "none";
   if (file) {
-    const uploaded = await storage.createFile({ bucketId, fileId: ID.unique(), file, permissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))] });
+    const uploaded = await storage.createFile({ bucketId, fileId: ID.unique(), file, permissions: [Permission.read(Role.users()), Permission.write(Role.user(user.$id))] });
     mediaUrl = storage.getFileView({ bucketId, fileId: uploaded.$id }).toString();
     mediaType = file.type.startsWith("video/") ? "video" : "image";
   }
