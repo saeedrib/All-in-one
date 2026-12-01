@@ -1,32 +1,43 @@
 # All In One — Social PWA
 
-Mobile-first social community app built with React, Vite, Appwrite and Lucide icons. It is an installable web app (PWA), not yet a native Android/iOS store app.
+A mobile-first social community app built with React, Vite, Appwrite and Lucide icons. This is an installable web app (PWA), not yet a native Android/iOS store app.
 
-## Run locally
-1. Install Node.js 20 or newer.
-2. Copy `.env.example` to `.env`.
-3. Run `npm install`.
-4. Run `npm run dev`.
+## Features in this version
+- Email/password sign-up and login with Appwrite Auth
+- Public social feed with text, photo and video posts
+- Persistent likes and comments
+- Profile records and people discovery
+- Follow/unfollow connections
+- Responsive desktop and Android-first mobile layouts
+- PWA manifest, app icon and offline app-shell cache
+- GitHub Actions build check and Vercel configuration
 
-## Environment
-Set these Vite variables in local `.env` or your hosting provider:
+Notifications currently show an empty-state screen. A secure backend event handler is needed before generating real notifications. Profile editing, moderation, reporting, messaging and native store builds are not included yet.
+
+## Deploy on Vercel
+1. Import `saeedrib/All-in-one` from GitHub into Vercel.
+2. Keep the framework as Vite, build command `npm run build`, output directory `dist`.
+3. Deploy the `main` branch.
+4. Copy the exact Vercel production hostname from Project → Domains.
+5. In Appwrite Console → Project → Platforms, update the existing `Local development` web platform from `localhost` to that exact production hostname. The project currently has a limited number of platform slots, so update the existing web platform rather than creating another one.
+6. Redeploy and test sign-up, login, post creation, uploads, likes, comments and follows.
+
+## Appwrite configuration
+The existing Appwrite project is preconfigured in `src/lib/appwrite.js` with the public endpoint and project ID. The optional environment variables are documented in `.env.example`:
 - `VITE_APPWRITE_ENDPOINT`
 - `VITE_APPWRITE_PROJECT_ID`
 - `VITE_APPWRITE_DATABASE_ID`
 - `VITE_APPWRITE_BUCKET_ID`
 
-The Appwrite endpoint and project ID are public client configuration. Never put an Appwrite API key or secret in browser code.
+Never put an Appwrite API key or secret in browser code.
 
-## Appwrite requirements
-This project expects database `allinone_db`, bucket `allinone_media`, and tables:
-- `profiles`: user_id, display_name, bio, avatar_url, created_at
-- `posts`: user_id, content, media_url, media_type, created_at
-- `comments`: post_id, user_id, content, created_at
-- `likes`: post_id, user_id, created_at
-- `follows`: follower_id, following_id, created_at
-- `notifications`: user_id, actor_id, kind, message, target_id, is_read, created_at
+## Appwrite resources expected
+Database: `allinone_db`; storage bucket: `allinone_media`.
 
-For production, configure table permissions and row security carefully. Posts are written with public-read and owner-update/delete row permissions. Storage bucket must allow authenticated uploads and public reads for shared media. Add your production website hostname under Appwrite Web platforms in the Console; localhost and native platform entries do not authorize your deployed website.
+Tables: `profiles`, `posts`, `comments`, `likes`, `follows`, `notifications`. Table row security is enabled and signed-in users can create rows. User-created rows have public-read and owner update/delete permissions. The media bucket allows public reads and authenticated uploads.
 
-## Current scope
-Email/password sign-up and login, responsive feed, text/photo/video post publishing, local like feedback, profile shell, search, notifications placeholder, and PWA install support. Comments, persistent likes, follows, and production moderation are next-stage work. Demo posts appear when the database feed is empty or unavailable.
+## Run locally
+1. Install Node.js 20 or newer.
+2. Copy `.env.example` to `.env` if you want to override the defaults.
+3. Run `npm install`.
+4. Run `npm run dev`.
