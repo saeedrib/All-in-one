@@ -1,7 +1,9 @@
 import { Account, Client, ID, Permission, Role, Storage, TablesDB, Query } from "appwrite";
 
-const endpoint = import.meta.env.VITE_APPWRITE_ENDPOINT || "https://fra.cloud.appwrite.io/v1";
-const projectId = import.meta.env.VITE_APPWRITE_PROJECT_ID || "6b0f1825002490ccb238";
+// Pin the production Appwrite region and project so stale Vercel environment variables cannot
+// silently redirect authentication requests to a different or invalid endpoint.
+const endpoint = "https://fra.cloud.appwrite.io/v1";
+const projectId = "6b0f1825002490ccb238";
 export const databaseId = import.meta.env.VITE_APPWRITE_DATABASE_ID || "allinone_db";
 export const bucketId = import.meta.env.VITE_APPWRITE_BUCKET_ID || "allinone_media";
 
