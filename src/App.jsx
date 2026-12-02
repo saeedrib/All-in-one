@@ -178,6 +178,12 @@ export default function App() {
   function openAuth(mode = "login") {
     setAuthMode(mode); setAuthError(""); setAuthOpen(true);
   }
+  function selectMediaFile(file, setter) {
+    if (!file) { setter(null); return; }
+    if (file.type.startsWith("video/") && file.size > 45 * 1024 * 1024) { setNotice("Video ya yi girma. Za ka iya ɗora bidiyo har 45 MB."); return; }
+    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) { setNotice("Zaɓi hoto ko bidiyo mai inganci."); return; }
+    setter(file);
+  }
   async function submitAuth(e) {
     e.preventDefault(); setAuthError(""); setBusy(true);
     try {
@@ -196,7 +202,10 @@ export default function App() {
       const signedIn = await account.get();
       if (authMode === "signup") await ensureProfile(signedIn);
       setUser(signedIn); setAuthOpen(false); setPassword(""); setPage("Home");
-    } catch (err) { setAuthError(err.message || "Could not sign in. Please try again."); }
+    } catch (err) {
+      const message = err?.message || "Could not sign in. Please try again.";
+      setAuthError(/failed to fetch|network|fetch/i.test(message) ? "Ba a iya haɗuwa da Appwrite ba. Duba internet ɗinka sannan ka sake gwadawa." : message);
+    }
     finally { setBusy(false); }
   }
   async function changePassword(e) {
@@ -290,6 +299,7 @@ export default function App() {
   async function submitPost(e) {
     e.preventDefault();
     if (!composer.trim() && !media) return;
+    if (media?.type?.startsWith("video/") && media.size > 45 * 1024 * 1024) return setNotice("Video ya yi girma. Zaɓi bidiyo da bai wuce 45 MB ba.");
     setBusy(true);
     try {
       const row = await publishPost(user, composer, media);
@@ -378,6 +388,7 @@ export default function App() {
   async function submitCommunityPost(e) {
     e.preventDefault();
     if (!communityComposer.trim() && !communityMedia) return;
+    if (communityMedia?.type?.startsWith("video/") && communityMedia.size > 45 * 1024 * 1024) return setNotice("Video ya yi girma. Zaɓi bidiyo da bai wuce 45 MB ba.");
     try {
       let context = {};
       if (selectedGroup) {
@@ -447,7 +458,7 @@ export default function App() {
   }
 
   if (authChecking) return <div className="auth-loading-screen"><div className="auth-loading-mark">A</div><b>ALL IN ONE</b><span>Checking your account…</span></div>;
-  if (!user && authMode === "signup" && authOpen) return <div className="auth-gate auth-register-page"><section className="auth-register-card"><div className="auth-register-photo"><img src="https://images.pexels.com/photos/5910782/pexels-photo-5910782.jpeg?auto=compress&cs=tinysrgb&w=1200" alt="People connecting"/></div><div className="auth-register-form"><button className="auth-back-link" type="button" onClick={() => { setAuthOpen(false); setAuthMode("login"); setAuthError(""); }}>← Back</button><div className="auth-brand"><span className="brand-mark">A</span><b>ALL IN ONE</b></div><h1>Create your account</h1><p>Join your community and connect with people.</p><form onSubmit={submitAuth}><label>Full name<input required autoComplete="name" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Your full name"/></label><label>Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Phone number<input type="tel" autoComplete="tel" required value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} placeholder="+234 800 000 0000"/></label><div className="auth-register-row"><label>Gender<select required value={gender} onChange={e => setGender(e.target.value)}><option value="">Select gender</option><option value="Female">Female</option><option value="Male">Male</option><option value="Prefer not to say">Prefer not to say</option></select></label><label>Date of birth<input type="date" required value={dateOfBirth} max={new Date().toISOString().slice(0,10)} onChange={e => setDateOfBirth(e.target.value)}/></label></div><label>Password<input type="password" autoComplete="new-password" minLength="8" required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{authError && <div className="error-text">{authError}</div>}<button className="primary full auth-submit" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button></form><div className="auth-switch">Already have an account? <button onClick={() => { setAuthMode("login"); setAuthOpen(true); setAuthError(""); }}>Log in</button></div><small className="secure-note">Your account is securely managed by Appwrite.</small></div></section></div>;
+  if (!user && authMode === "signup" && authOpen) return <div className="auth-gate auth-register-page"><section className="auth-register-card"><div className="auth-register-photo"><img src="https://images.pexels.com/photos/5910782/pexels-photo-5910782.jpeg?auto=compress&cs=tinysrgb&w=1200" alt="People connecting"/></div><div className="auth-register-form"><button className="auth-back-link" type="button" onClick={() => { setAuthOpen(false); setAuthMode("login"); setAuthError(""); }}>← Back</button><div className="auth-brand"><span className="brand-mark">A</span><b>ALL IN ONE</b></div><h1>Create your account</h1><p>Join your community and connect with people.</p><form onSubmit={submitAuth}><label>Full name<input required autoComplete="name" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Your full name"/></label><label>Email address<input type="email" autoComplete="email" inputMode="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Phone number<input type="tel" autoComplete="tel" required value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} placeholder="+234 800 000 0000"/></label><div className="auth-register-row"><label>Gender<select required value={gender} onChange={e => setGender(e.target.value)}><option value="">Select gender</option><option value="Female">Female</option><option value="Male">Male</option><option value="Prefer not to say">Prefer not to say</option></select></label><label>Date of birth<input type="date" required value={dateOfBirth} max={new Date().toISOString().slice(0,10)} onChange={e => setDateOfBirth(e.target.value)}/></label></div><label>Password<input type="password" autoComplete="new-password" minLength="8" required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{authError && <div className="error-text">{authError}</div>}<button className="primary full auth-submit" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button></form><div className="auth-switch">Already have an account? <button onClick={() => { setAuthMode("login"); setAuthOpen(true); setAuthError(""); }}>Log in</button></div><small className="secure-note">Your account is securely managed by Appwrite.</small></div></section></div>;
   if (!user) return <div className="auth-gate">
     <div className="auth-landing">
       <div className="auth-hero-photo"><img src="https://images.pexels.com/photos/5910782/pexels-photo-5910782.jpeg?auto=compress&cs=tinysrgb&w=1200" alt="Two friends welcoming you to All In One" fetchPriority="high"/></div>
@@ -514,9 +525,9 @@ export default function App() {
         {!guestLock && page === "Create" && <section className="create-page">
           <div className="page-heading"><div><span className="eyebrow">SHARE A MOMENT</span><h1>Create post</h1><p>Share your thoughts with the community.</p></div></div>
           <form className="create-composer card" onSubmit={submitPost}>
-            <div className="composer-top"><Avatar name={profile?.display_name || user.name}/><div className="composer-field"><b>{profile?.display_name || user.name}</b><textarea aria-label="Write a post" placeholder="What's on your mind? Share it with the community…" value={composer} onChange={e => setComposer(e.target.value)} rows="6"/></div></div>
+            <div className="composer-top"><Avatar name={profile?.display_name || user.name}/><div className="composer-field"><b>{profile?.display_name || user.name}</b><textarea aria-label="Write a post" placeholder="What's on your mind?" value={composer} onChange={e => setComposer(e.target.value)} rows="6"/></div></div>
             {media && <div className="selected-file">{media.name}<button type="button" onClick={() => setMedia(null)} aria-label="Remove file"><X size={16}/></button></div>}
-            <div className="create-tools"><label aria-label="Add photo or video"><ImagePlus size={23}/><span>Photo / Video</span><input type="file" accept="image/*,video/*" hidden onChange={e => setMedia(e.target.files?.[0] || null)}/></label></div>
+            <div className="create-tools"><label aria-label="Add photo or video"><ImagePlus size={23}/><span>Photo / Video</span><input type="file" accept="image/*,video/*" hidden onChange={e => selectMediaFile(e.target.files?.[0] || null, setMedia)}/></label></div>
             <button type="submit" className="primary create-submit" disabled={busy || (!composer.trim() && !media)}>{busy ? "Publishing…" : "Post"}</button>
           </form>
         </section>}
@@ -606,7 +617,7 @@ export default function App() {
       </div>
       {selectedGroup.owner_id === user.$id && <label className="community-avatar-upload">Change group photo<input type="file" accept="image/*" hidden onChange={e => changeCommunityCover(e.target.files?.[0],"group-avatar")}/></label>}
       {selectedGroup.owner_id === user.$id && <div className="group-invite-tools card"><b>Invite people</b><select aria-label="Select a member to invite" value={inviteTargetId} onChange={e => setInviteTargetId(e.target.value)}><option value="">Choose a person…</option>{people.filter(person => person.user_id !== user.$id && !groupMembers.some(member => member.user_id === person.user_id)).map(person => <option key={person.user_id} value={person.user_id}>{person.display_name || "Member"}</option>)}</select><button className="primary" disabled={!inviteTargetId} onClick={sendGroupInvite}>Send invitation</button></div>}
-      {myGroups.includes(selectedGroup.$id) && <form className="community-composer card" onSubmit={submitCommunityPost}><Avatar name={profile?.display_name || user.name} url={profile?.avatar_url}/><div><textarea placeholder="Share something with this group…" value={communityComposer} onChange={e => setCommunityComposer(e.target.value)}/>{communityMedia && <small>{communityMedia.name}</small>}<div className="community-compose-actions"><label><ImagePlus size={18}/> Photo / Video<input type="file" accept="image/*,video/*" hidden onChange={e => setCommunityMedia(e.target.files?.[0] || null)}/></label><button className="primary" disabled={!communityComposer.trim() && !communityMedia}>Post</button></div></div></form>}
+      {myGroups.includes(selectedGroup.$id) && <form className="community-composer card" onSubmit={submitCommunityPost}><Avatar name={profile?.display_name || user.name} url={profile?.avatar_url}/><div><textarea placeholder="Share something with this group…" value={communityComposer} onChange={e => setCommunityComposer(e.target.value)}/>{communityMedia && <small>{communityMedia.name}</small>}<div className="community-compose-actions"><label><ImagePlus size={18}/> Photo / Video<input type="file" accept="image/*,video/*" hidden onChange={e => selectMediaFile(e.target.files?.[0] || null, setCommunityMedia)}/></label><button className="primary" disabled={!communityComposer.trim() && !communityMedia}>Post</button></div></div></form>}
       <div className="community-posts">{groupPosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onReact={handleReaction} reaction={myReactions[post.$id] || (liked.includes(post.$id) ? "Like" : null)} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({...old,[post.$id]:value}))} submitComment={e => submitComment(e,post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment,post.$id)} onOpenPhoto={setLightbox}/>)}</div>
       <div className="community-members card"><b>Members</b>{groupMembers.map(member => <div key={member.$id}><Avatar name={member.display_name || "Member"} url={member.avatar_url}/><span>{member.display_name || "Member"}</span><small>{member.role}</small></div>)}</div>
     </section>}
@@ -642,7 +653,7 @@ function PostCard({ post, user, profile, liked, reaction, likeCount, onReact, on
       {mine && <div className="post-menu"><button className="icon-button muted" aria-label="Post options" onClick={e => e.currentTarget.nextSibling.classList.toggle("show")}><MoreHorizontal size={20}/></button><div className="post-menu-pop"><button onClick={() => onEditPost(post)}><Edit3 size={15}/> Edit post</button><button onClick={() => onDeletePost(post)}><Trash2 size={15}/> Delete post</button></div></div>}
     </div>
     {post.content && <p className="post-copy">{post.content}</p>}
-    {post.media_url && (post.media_type === "video" ? <video className="post-media" src={post.media_url} controls preload="metadata"/> : <img className="post-media" loading="lazy" decoding="async" src={post.media_url} alt="Post attachment" role="button" tabIndex={0} onClick={() => onOpenPhoto(post.media_url)} onDoubleClick={() => onReact(post.$id, "Like")} onKeyDown={e => { if(e.key === "Enter" || e.key === " ") onOpenPhoto(post.media_url); }}/>)}
+    {post.media_url && (post.media_type === "video" ? <video className="post-media post-video" src={post.media_url} controls playsInline preload="metadata" controlsList="nodownload" aria-label="Post video"/> : <img className="post-media" loading="lazy" decoding="async" src={post.media_url} alt="Post attachment" role="button" tabIndex={0} onClick={() => onOpenPhoto(post.media_url)} onDoubleClick={() => onReact(post.$id, "Like")} onKeyDown={e => { if(e.key === "Enter" || e.key === " ") onOpenPhoto(post.media_url); }}/>)}
     <div className="post-stats"><span className="reaction-summary">{likeCount > 0 && <><span>👍</span><span>❤️</span></>} {likeCount} {likeCount === 1 ? "reaction" : "reactions"}</span><button onClick={() => onComment(post.$id)}>{comments.length ? comments.length + " comments" : "Comments"}</button></div>
     <div className="post-actions">
       <div className="reaction-control" onMouseEnter={() => setShowReactions(true)} onMouseLeave={() => setShowReactions(false)}>
