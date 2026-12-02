@@ -504,3 +504,14 @@
   .post-copy{font-size:16px;line-height:1.6}
   .post-author b{font-size:15px}
 }
+
+/* Readability, accessible tap targets and reliable mobile video playback */
+.post-copy{font-size:15px;line-height:1.65}
+.post-author b{font-size:14px}
+.post-action{font-size:13px;min-height:44px}
+.comment-form input,.composer-field textarea{font-size:15px}
+.post-video{width:100%;max-height:min(70vh,620px);height:auto;aspect-ratio:auto;object-fit:contain;background:#101114;border-radius:12px}
+.create-tools label{gap:8px;display:flex;align-items:center;font-weight:700;font-size:14px}
+.auth-modal input,.auth-register-form input,.auth-register-form select{font-size:16px;min-height:48px}
+.auth-submit{min-height:48px;font-size:15px}
+@media(max-width:700px){.post-copy{font-size:15px;line-height:1.6}.post-video{max-height:68vh}.post-action{font-size:12px}}
