@@ -85,7 +85,7 @@ export async function loadFeed() {
 }
 
 export async function countLikesForPosts(postIds) {
-  if (!postIds.length) return {};
+  if (!Array.isArray(postIds) || !postIds.length) return {};
   const result = await tables.listRows({ databaseId, tableId: "likes", queries: [Query.equal("post_id", postIds), Query.limit(500)], ttl: 5 });
   return (result.rows || []).reduce((counts, row) => {
     counts[row.post_id] = (counts[row.post_id] || 0) + 1;
@@ -94,7 +94,7 @@ export async function countLikesForPosts(postIds) {
 }
 
 export async function countReactionTypesForPosts(postIds) {
-  if (!postIds.length) return {};
+  if (!Array.isArray(postIds) || !postIds.length) return {};
   const result = await tables.listRows({ databaseId, tableId: "likes", queries: [Query.equal("post_id", postIds), Query.limit(500)], ttl: 0 });
   return (result.rows || []).reduce((counts, row) => {
     const item = counts[row.post_id] || { like: 0, love: 0 };
@@ -106,7 +106,7 @@ export async function countReactionTypesForPosts(postIds) {
 }
 
 export async function countCommentsForPosts(postIds) {
-  if (!postIds.length) return {};
+  if (!Array.isArray(postIds) || !postIds.length) return {};
   const result = await tables.listRows({ databaseId, tableId: "comments", queries: [Query.equal("post_id", postIds), Query.limit(500)], ttl: 0 });
   return (result.rows || []).reduce((counts, row) => {
     counts[row.post_id] = (counts[row.post_id] || 0) + 1;
@@ -137,6 +137,7 @@ export async function publishPost(user, content, file, context = {}) {
 }
 
 export async function listComments(postId) {
+  if (typeof postId !== "string" || !postId.trim()) return [];
   const result = await tables.listRows({ databaseId, tableId: "comments", queries: [Query.equal("post_id", postId), Query.orderAsc("created_at"), Query.limit(50)], ttl: 8 });
   const rows = result.rows || [];
   const ids = [...new Set(rows.map(row => row.user_id))];
@@ -158,6 +159,7 @@ async function interactionPermissions(user, postId) {
   return ownerPermissions(user.$id);
 }
 export async function addComment(user, postId, content) {
+  if (!user?.$id || typeof postId !== "string" || !postId.trim() || !String(content || "").trim()) throw new Error("Sign in and write a comment first.");
   return tables.createRow({
     databaseId, tableId: "comments", rowId: ID.unique(),
     data: { post_id: postId, user_id: user.$id, content: content.trim(), created_at: new Date().toISOString() },
@@ -166,14 +168,17 @@ export async function addComment(user, postId, content) {
 }
 
 export async function listMyLikes(userId) {
+  const id = typeof userId === "string" ? userId.trim() : "";
+  if (!id) return [];
   const result = await tables.listRows({
     databaseId, tableId: "likes",
-    queries: [Query.equal("user_id", userId), Query.limit(100)]
+    queries: [Query.equal("user_id", id), Query.limit(100)]
   });
   return result.rows || [];
 }
 
 export async function toggleLike(user, postId) {
+  if (!user?.$id || typeof postId !== "string" || !postId.trim()) throw new Error("Sign in and choose a valid post first.");
   const result = await tables.listRows({
     databaseId, tableId: "likes",
     queries: [Query.equal("post_id", postId), Query.equal("user_id", user.$id), Query.limit(1)]
@@ -191,7 +196,8 @@ export async function toggleLike(user, postId) {
 }
 
 export async function setPostReaction(user, postId, reaction) {
-  if (!["Like", "Love"].includes(reaction)) throw new Error("Choose a valid reaction.");
+  if (!user?.$id || typeof postId !== "string" || !postId.trim()) throw new Error("Sign in and choose a valid post first.");
+  if (![ "Like", "Love"].includes(reaction)) throw new Error("Choose a valid reaction.");
   const result = await tables.listRows({
     databaseId, tableId: "likes",
     queries: [Query.equal("post_id", postId), Query.equal("user_id", user.$id), Query.limit(1)]
@@ -214,6 +220,7 @@ export async function setPostReaction(user, postId, reaction) {
 }
 
 export async function countLikes(postId) {
+  if (typeof postId !== "string" || !postId.trim()) return 0;
   const result = await tables.listRows({
     databaseId, tableId: "likes",
     queries: [Query.equal("post_id", postId), Query.limit(100)]
@@ -282,9 +289,11 @@ export async function updateProfile(user, fields) {
   return ensureProfile({ ...user, name: fields.display_name.trim() });
 }
 export async function listConversations(userId) {
+  const id = typeof userId === "string" ? userId.trim() : "";
+  if (!id) return [];
   const [one, two] = await Promise.all([
-    tables.listRows({ databaseId, tableId: "conversations", queries: [Query.equal("user_one", userId), Query.limit(100)] }),
-    tables.listRows({ databaseId, tableId: "conversations", queries: [Query.equal("user_two", userId), Query.limit(100)] })
+    tables.listRows({ databaseId, tableId: "conversations", queries: [Query.equal("user_one", id), Query.limit(100)] }),
+    tables.listRows({ databaseId, tableId: "conversations", queries: [Query.equal("user_two", id), Query.limit(100)] })
   ]);
   return [...(one.rows || []), ...(two.rows || [])].sort((a,b) => new Date(b.updated_at || b.$updatedAt) - new Date(a.updated_at || a.$updatedAt));
 }
@@ -295,14 +304,17 @@ export async function getOrCreateConversation(user, otherUserId) {
   return result.conversation;
 }
 export async function listMessages(conversationId) {
+  if (typeof conversationId !== "string" || !conversationId.trim()) return [];
   const result = await runChatFunction({ action: "listMessages", conversationId });
   return result.messages || [];
 }
 export async function sendMessage(user, conversation, recipientId, content) {
+  if (!user?.$id || !conversation?.$id || !String(content || "").trim()) throw new Error("Sign in, open a conversation and write a message.");
   const result = await runChatFunction({ action: "sendMessage", conversationId: conversation.$id, content });
   return result.message;
 }
 export async function markMessageRead(messageId) {
+  if (typeof messageId !== "string" || !messageId.trim()) throw new Error("Message not found.");
   const result = await runChatFunction({ action: "markRead", messageId });
   return result.message;
 }
