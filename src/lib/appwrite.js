@@ -54,7 +54,7 @@ export async function ensureProfile(user) {
 
   try {
     return await tables.createRow({
-      databaseId, tableId: "profiles", rowId: "profile_" + user.$id,
+      databaseId, tableId: "profiles", rowId: ID.unique(),
       data: {
         user_id: user.$id,
         display_name: user.name || user.email?.split("@")[0] || "Member",
@@ -91,6 +91,34 @@ export async function countLikesForPosts(postIds) {
     counts[row.post_id] = (counts[row.post_id] || 0) + 1;
     return counts;
   }, {});
+}
+
+export async function countReactionTypesForPosts(postIds) {
+  if (!postIds.length) return {};
+  const result = await tables.listRows({ databaseId, tableId: "likes", queries: [Query.equal("post_id", postIds), Query.limit(500)], ttl: 0 });
+  return (result.rows || []).reduce((counts, row) => {
+    const item = counts[row.post_id] || { like: 0, love: 0 };
+    if (row.reaction === "Love") item.love += 1;
+    else item.like += 1;
+    counts[row.post_id] = item;
+    return counts;
+  }, {});
+}
+
+export async function countCommentsForPosts(postIds) {
+  if (!postIds.length) return {};
+  const result = await tables.listRows({ databaseId, tableId: "comments", queries: [Query.equal("post_id", postIds), Query.limit(500)], ttl: 0 });
+  return (result.rows || []).reduce((counts, row) => {
+    counts[row.post_id] = (counts[row.post_id] || 0) + 1;
+    return counts;
+  }, {});
+}
+
+export async function recordPostShare(postId) {
+  if (!postId) throw new Error("Post not found.");
+  const post = await tables.getRow({ databaseId, tableId: "posts", rowId: postId });
+  if (!post?.$id) throw new Error("Post not found.");
+  return tables.updateRow({ databaseId, tableId: "posts", rowId: postId, data: { share_count: Number(post.share_count || 0) + 1 } });
 }
 
 export async function publishPost(user, content, file, context = {}) {
@@ -169,7 +197,7 @@ export async function setPostReaction(user, postId, reaction) {
     queries: [Query.equal("post_id", postId), Query.equal("user_id", user.$id), Query.limit(1)]
   });
   const existing = result.rows?.[0];
-  if (existing?.reaction === reaction || (!existing?.reaction && reaction === "Like")) {
+  if (existing && (existing.reaction === reaction || (!existing.reaction && reaction === "Like"))) {
     await tables.deleteRow({ databaseId, tableId: "likes", rowId: existing.$id });
     return null;
   }
