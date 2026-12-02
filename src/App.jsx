@@ -647,7 +647,7 @@ function PostCard({ post, user, profile, liked, reaction, likeCount, onReact, on
     <div className="post-actions">
       <div className="reaction-control" onMouseEnter={() => setShowReactions(true)} onMouseLeave={() => setShowReactions(false)}>
         {showReactions && <div className="reaction-picker" role="group" aria-label="Choose a reaction">
-          <button type="button" className="reaction-choice" aria-label="Like" onClick={() => { onReact(post.$id, "Like"); setShowReactions(false); }}>👍</button>
+          <button type="button" className="reaction-choice" aria-label="Like" onClick={() => { onReact(post.$id, "Like"); setShowReactions(false); }}><ThumbsUp size={24} fill="currentColor"/></button>
           <button type="button" className="reaction-choice" aria-label="Love" onClick={() => { onReact(post.$id, "Love"); setShowReactions(false); }}>❤️</button>
         </div>}
         <button className={currentReaction ? "post-action liked" : "post-action"} onClick={() => currentReaction ? onReact(post.$id, currentReaction) : onReact(post.$id, "Like")} onContextMenu={e => { e.preventDefault(); setShowReactions(v => !v); }}>
