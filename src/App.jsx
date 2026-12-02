@@ -657,8 +657,8 @@ export default function App() {
   </div>;
 }
 
-function PersonCard({ person, following, onFollow, onChat }) {
-  return <article className="person-card card"><Avatar name={person.display_name || "Member"} url={person.avatar_url}/><div className="person-info"><b>{person.display_name || "Member"}</b><span>All In One member</span></div><button className={following ? "outline follow-btn following" : "primary small follow-btn"} onClick={onFollow}>{following ? "Following" : "Follow"}</button><button className="icon-button chat-icon" onClick={onChat} aria-label="Chat"><MessageCircle size={18}/></button></article>;
+function PersonCard({ person, following, mutual = false, onFollow, onChat }) {
+  return <article className="person-card card"><Avatar name={person.display_name || "Member"} url={person.avatar_url}/><div className="person-info"><b>{person.display_name || "Member"}</b><span>{mutual ? "Friends · Chat available" : following ? "Following · Follow back to chat" : "All In One member"}</span></div><button className={following ? "outline follow-btn following" : "primary small follow-btn"} onClick={onFollow}>{following ? "Following" : "Follow"}</button><button className="icon-button chat-icon" onClick={onChat} aria-label={mutual ? "Chat" : "Chat available after mutual follow"} disabled={!mutual} title={mutual ? "Start chat" : "Follow each other to chat"}><MessageCircle size={18}/></button></article>;
 }
 
 function PostCard({ post, user, profile, liked, reaction, likeCount, onReact, onComment, onShare, openComments, comments, draft, setDraft, submitComment, onEditPost, onDeletePost, onEditComment, onDeleteComment, onOpenPhoto }) {
