@@ -207,8 +207,14 @@ export default function App() {
         signedIn = await account.createEmailPasswordSession({ email, password });
         signedIn = await account.get();
         await account.updatePrefs({ gender, date_of_birth: dateOfBirth, phone_number: phoneNumber.trim() });
-      } else if (!signedIn) {
-        await account.createEmailPasswordSession({ email, password });
+      } else if (signedIn) {
+        // Never silently show a different saved account when the visitor typed
+        // credentials for another email on this same device.
+        if ((signedIn.email || "").toLowerCase() !== email.trim().toLowerCase()) {
+          throw new Error("An account is already signed in on this device. Log out first, then sign in with the other email.");
+        }
+      } else {
+        await account.createEmailPasswordSession({ email: email.trim(), password });
         signedIn = await account.get();
       }
       if (authMode === "signup") await ensureProfile(signedIn);
