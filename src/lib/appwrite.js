@@ -246,8 +246,8 @@ export async function getOrCreateConversation(user, otherUserId) {
   return result.conversation;
 }
 export async function listMessages(conversationId) {
-  const result = await tables.listRows({ databaseId, tableId: "messages", queries: [Query.equal("conversation_id", conversationId), Query.orderAsc("created_at"), Query.limit(200)] });
-  return result.rows || [];
+  const result = await runChatFunction({ action: "listMessages", conversationId });
+  return result.messages || [];
 }
 export async function sendMessage(user, conversation, recipientId, content) {
   const result = await runChatFunction({ action: "sendMessage", conversationId: conversation.$id, content });
