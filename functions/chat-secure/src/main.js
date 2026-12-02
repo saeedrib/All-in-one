@@ -71,7 +71,12 @@ async function updateRow(table, rowId, data, permissions, jwt) {
   );
 }
 
-const equal = (field, value) => `equal("${field}",[${JSON.stringify(value)}])`;
+// Appwrite REST expects each queries[] value to be a JSON-encoded Query object,
+// not the human-readable equal("field", [...]) expression.
+const query = (method, attribute, values = []) => JSON.stringify({ method, ...(attribute ? { attribute } : {}), values });
+const equal = (field, value) => query('equal', field, [value]);
+const limit = (value) => query('limit', undefined, [value]);
+const orderAsc = (field) => query('orderAsc', field);
 
 export default async ({ req, log, error }) => {
   try {
@@ -84,14 +89,14 @@ export default async ({ req, log, error }) => {
       const other = String(body.otherUserId || '');
       if (!other || other === user.$id) return response({ ok: false, error: 'Choose another member.' }, 400);
 
-      const target = await listRows('profiles', [equal('user_id', other), 'limit(1)'], jwt);
+      const target = await listRows('profiles', [equal('user_id', other), limit(1)], jwt);
       if (!target.rows?.length) return response({ ok: false, error: 'This member profile could not be found.' }, 404);
 
       const participants = [user.$id, other].sort();
       const existing = await listRows('conversations', [
         equal('user_one', participants[0]),
         equal('user_two', participants[1]),
-        'limit(1)'
+        limit(1)
       ], jwt);
       if (existing.rows?.length) return response({ ok: true, conversation: existing.rows[0] });
 
@@ -106,7 +111,7 @@ export default async ({ req, log, error }) => {
 
     if (action === 'sendMessage') {
       const conversationId = String(body.conversationId || '');
-      const result = await listRows('conversations', [equal('$id', conversationId), 'limit(1)'], jwt);
+      const result = await listRows('conversations', [equal('$id', conversationId), limit(1)], jwt);
       const conversation = result.rows?.[0];
       if (!conversation || ![conversation.user_one, conversation.user_two].includes(user.$id)) {
         return response({ ok: false, error: 'You are not a participant in this conversation.' }, 403);
@@ -137,7 +142,7 @@ export default async ({ req, log, error }) => {
 
     if (action === 'listMessages') {
       const conversationId = String(body.conversationId || '');
-      const result = await listRows('conversations', [equal('$id', conversationId), 'limit(1)'], jwt);
+      const result = await listRows('conversations', [equal('$id', conversationId), limit(1)], jwt);
       const conversation = result.rows?.[0];
       if (!conversation || ![conversation.user_one, conversation.user_two].includes(user.$id)) {
         return response({ ok: false, error: 'You are not allowed to read this conversation.' }, 403);
@@ -145,15 +150,15 @@ export default async ({ req, log, error }) => {
 
       const messages = await listRows('messages', [
         equal('conversation_id', conversationId),
-        'orderAsc("created_at")',
-        'limit(100)'
+        orderAsc('created_at'),
+        limit(100)
       ], jwt);
       return response({ ok: true, messages: messages.rows || [] });
     }
 
     if (action === 'markRead') {
       const messageId = String(body.messageId || '');
-      const result = await listRows('messages', [equal('$id', messageId), 'limit(1)'], jwt);
+      const result = await listRows('messages', [equal('$id', messageId), limit(1)], jwt);
       const message = result.rows?.[0];
       if (!message || message.recipient_id !== user.$id) {
         return response({ ok: false, error: 'Only the recipient can mark this message as read.' }, 403);
@@ -161,7 +166,7 @@ export default async ({ req, log, error }) => {
 
       const conversations = await listRows('conversations', [
         equal('$id', message.conversation_id),
-        'limit(1)'
+        limit(1)
       ], jwt);
       const conversation = conversations.rows?.[0];
       if (!conversation) return response({ ok: false, error: 'Conversation not found.' }, 404);
