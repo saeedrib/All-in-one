@@ -24,6 +24,10 @@ const nav = [
 
 export default function App() {
   const [user, setUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [gender, setGender] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [profile, setProfile] = useState(null);
   const [feed, setFeed] = useState([]);
   const [feedLoading, setFeedLoading] = useState(false);
@@ -82,7 +86,7 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [messageDraft, setMessageDraft] = useState("");
 
-  useEffect(() => { getCurrentUser().then(setUser); }, []);
+  useEffect(() => { let alive = true; getCurrentUser().then(value => { if (alive) setUser(value); }).catch(() => { if (alive) setUser(null); }).finally(() => { if (alive) setAuthChecking(false); }); return () => { alive = false; }; }, []);
 
   useEffect(() => {
     let alive = true;
@@ -180,9 +184,15 @@ export default function App() {
       if (!isConfigured) throw new Error("Appwrite configuration is incomplete.");
       if (authMode === "signup") {
         if (!displayName.trim()) throw new Error("Please enter your name.");
+        if (!gender || !dateOfBirth || !phoneNumber.trim()) throw new Error("Please complete gender, date of birth and phone number.");
+        const birth = new Date(dateOfBirth + "T00:00:00");
+        const age = (Date.now() - birth.getTime()) / 31557600000;
+        if (!Number.isFinite(birth.getTime()) || age < 13 || age > 120) throw new Error("Please enter a valid date of birth. You must be at least 13 years old.");
         await account.create({ userId: ID.unique(), email, password, name: displayName.trim() });
+        await account.createEmailPasswordSession({ email, password });
+        await account.updatePrefs({ gender, date_of_birth: dateOfBirth, phone_number: phoneNumber.trim() });
       }
-      await account.createEmailPasswordSession({ email, password });
+      if (authMode !== "signup") await account.createEmailPasswordSession({ email, password });
       const signedIn = await account.get();
       setUser(signedIn); setAuthOpen(false); setPassword(""); setPage("Home");
     } catch (err) { setAuthError(err.message || "Could not sign in. Please try again."); }
@@ -435,6 +445,8 @@ export default function App() {
     return people.find(p => p.user_id === id) || { user_id: id, display_name: "Member" };
   }
 
+  if (authChecking) return <div className="auth-loading-screen"><div className="auth-loading-mark">A</div><b>ALL IN ONE</b><span>Checking your account…</span></div>;
+  if (!user && authMode === "signup" && authOpen) return <div className="auth-gate auth-register-page"><section className="auth-register-card"><div className="auth-register-photo"><img src="https://images.pexels.com/photos/5910782/pexels-photo-5910782.jpeg?auto=compress&cs=tinysrgb&w=1200" alt="People connecting"/></div><div className="auth-register-form"><button className="auth-back-link" type="button" onClick={() => { setAuthOpen(false); setAuthMode("login"); setAuthError(""); }}>← Back</button><div className="auth-brand"><span className="brand-mark">A</span><b>ALL IN ONE</b></div><h1>Create your account</h1><p>Join your community and connect with people.</p><form onSubmit={submitAuth}><label>Full name<input required autoComplete="name" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Your full name"/></label><label>Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Phone number<input type="tel" autoComplete="tel" required value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} placeholder="+234 800 000 0000"/></label><div className="auth-register-row"><label>Gender<select required value={gender} onChange={e => setGender(e.target.value)}><option value="">Select gender</option><option value="Female">Female</option><option value="Male">Male</option><option value="Prefer not to say">Prefer not to say</option></select></label><label>Date of birth<input type="date" required value={dateOfBirth} max={new Date().toISOString().slice(0,10)} onChange={e => setDateOfBirth(e.target.value)}/></label></div><label>Password<input type="password" autoComplete="new-password" minLength="8" required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{authError && <div className="error-text">{authError}</div>}<button className="primary full auth-submit" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button></form><div className="auth-switch">Already have an account? <button onClick={() => { setAuthMode("login"); setAuthOpen(true); setAuthError(""); }}>Log in</button></div><small className="secure-note">Your account is securely managed by Appwrite.</small></div></section></div>;
   if (!user) return <div className="auth-gate">
     <div className="auth-landing">
       <div className="auth-hero-photo"><img src="https://images.pexels.com/photos/5910782/pexels-photo-5910782.jpeg?auto=compress&cs=tinysrgb&w=1200" alt="Two friends welcoming you to All In One" fetchPriority="high"/></div>
@@ -443,7 +455,7 @@ export default function App() {
         <span className="auth-eyebrow">YOUR PEOPLE. YOUR COMMUNITY.</span>
         <h1>Connect with friends and the world around you.</h1>
         <p>Share moments, discover people and stay close to the ones who matter.</p>
-        <div className="guest-wall-actions"><button className="primary" onClick={() => openAuth("signup")}>Create new account</button><button className="outline" onClick={() => openAuth("login")}>Log in</button></div>
+        <div className="guest-wall-actions"><button className="primary" onClick={() => { setAuthMode("signup"); setAuthOpen(true); setAuthError(""); }}>Create new account</button><button className="outline" onClick={() => openAuth("login")}>Log in</button></div>
         <small>Join the community. It's free.</small>
       </div>
     </div>
@@ -462,7 +474,7 @@ export default function App() {
             {authError && <div className="error-text">{authError}</div>}
             <button className="primary full auth-submit" disabled={busy}>{busy ? "Please wait…" : authMode === "login" ? "Log in" : "Create new account"}</button>
           </form>
-          <div className="auth-switch">{authMode === "login" ? "Don't have an account?" : "Already have an account?"} <button onClick={() => { setAuthMode(authMode === "login" ? "signup" : "login"); setAuthError(""); }}>{authMode === "login" ? "Create new account" : "Log in"}</button></div>
+          <div className="auth-switch">{authMode === "login" ? "Don't have an account?" : "Already have an account?"} <button onClick={() => { setAuthMode(authMode === "login" ? "signup" : "login"); setAuthOpen(true); setAuthError(""); }}>{authMode === "login" ? "Create new account" : "Log in"}</button></div>
           <small className="secure-note">Secure sign-in powered by Appwrite</small>
         </div>
       </section>
@@ -485,7 +497,7 @@ export default function App() {
       </aside>
 
       <main className="main-content">
-        {guestLock ? <section className="guest-wall card"><div className="guest-wall-icon"><UserRound size={30}/></div><span className="eyebrow">ALL IN ONE COMMUNITY</span><h1>Log in or create an account to continue</h1><p>Create an account or log in to view posts, comment, like, connect and chat.</p><div className="guest-wall-actions"><button className="primary" onClick={() => openAuth("signup")}>Create account</button><button className="outline" onClick={() => openAuth("login")}>Log in</button></div></section> : null}
+        {guestLock ? <section className="guest-wall card"><div className="guest-wall-icon"><UserRound size={30}/></div><span className="eyebrow">ALL IN ONE COMMUNITY</span><h1>Log in or create an account to continue</h1><p>Create an account or log in to view posts, comment, like, connect and chat.</p><div className="guest-wall-actions"><button className="primary" onClick={() => { setAuthMode("signup"); setAuthOpen(true); setAuthError(""); }}>Create account</button><button className="outline" onClick={() => openAuth("login")}>Log in</button></div></section> : null}
 
         {!guestLock && page === "Home" && <section className="page-feed">
           <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Home</h1><p>See the latest posts from your community.</p></div><button className="primary small" onClick={() => setPage("Create")}><Plus size={17}/> Create post</button></div>
