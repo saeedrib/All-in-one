@@ -22,18 +22,45 @@ export async function getCurrentUser() {
 }
 
 export async function ensureProfile(user) {
-  try {
-    const existing = await tables.listRows({
-      databaseId, tableId: "profiles",
-      queries: [Query.equal("user_id", user.$id), Query.limit(1)]
-    });
-    if (existing.rows?.length) return existing.rows[0];
-  } catch {}
-  return tables.createRow({
-    databaseId, tableId: "profiles", rowId: ID.unique(),
-    data: { user_id: user.$id, display_name: user.name || user.email?.split("@")[0] || "Member", bio: "", avatar_url: "", cover_url: "", location: "", website: "", work: "", education: "", created_at: new Date().toISOString() },
-    permissions: ownerPermissions(user.$id)
+  const prefs = user.prefs || {};
+  const registrationFields = {
+    ...(prefs.gender ? { gender: prefs.gender } : {}),
+    ...(prefs.date_of_birth ? { date_of_birth: prefs.date_of_birth } : {}),
+    ...(prefs.phone_number ? { phone_number: prefs.phone_number } : {})
+  };
+  const findProfile = () => tables.listRows({
+    databaseId, tableId: "profiles",
+    queries: [Query.equal("user_id", user.$id), Query.limit(1)]
   });
+  const existing = await findProfile().catch(() => ({ rows: [] }));
+  if (existing.rows?.length) {
+    if (Object.keys(registrationFields).length) {
+      return tables.updateRow({
+        databaseId, tableId: "profiles", rowId: existing.rows[0].$id,
+        data: registrationFields
+      }).catch(() => existing.rows[0]);
+    }
+    return existing.rows[0];
+  }
+  try {
+    return await tables.createRow({
+      databaseId, tableId: "profiles", rowId: "profile_" + user.$id,
+      data: {
+        user_id: user.$id,
+        display_name: user.name || user.email?.split("@")[0] || "Member",
+        bio: "", avatar_url: "", cover_url: "", location: "", website: "",
+        work: "", education: "", ...registrationFields,
+        created_at: new Date().toISOString()
+      },
+      permissions: ownerPermissions(user.$id)
+    });
+  } catch (error) {
+    // React StrictMode can start two profile checks at once. The stable row ID
+    // makes the second create harmless; return the row created by the first.
+    const retry = await findProfile().catch(() => ({ rows: [] }));
+    if (retry.rows?.length) return retry.rows[0];
+    throw error;
+  }
 }
 
 export async function loadFeed() {
