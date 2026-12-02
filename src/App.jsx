@@ -452,7 +452,7 @@ export default function App() {
     } catch (err) { setNotice(err.message || "Could not delete."); }
   }
   async function startChat(person) {
-    if (!followers.includes(person.user_id)) { setNotice("Only people who follow you can chat with you."); return; }
+    if (!following.includes(person.user_id) || !followers.includes(person.user_id)) { setNotice("You can chat after you and this member follow each other."); return; }
     try {
       const conv = await getOrCreateConversation(user, person.user_id);
       setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); setPage("Chat");
@@ -534,9 +534,9 @@ export default function App() {
         </section>}
 
         {!guestLock && page === "Friends" && <section className="friends-page">
-          <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Find friends</h1><p>Connect with people you know and discover new friends.</p></div></div>
-          <div className="people-switch" role="tablist" aria-label="Friends and discover"><button className={peopleMode === "My Friends" ? "active" : ""} onClick={() => setPeopleMode("My Friends")}>My Friends</button><button className={peopleMode === "Discover People" ? "active" : ""} onClick={() => setPeopleMode("Discover People")}>Find People</button></div>
-          {peopleMode === "Discover People" ? <><div className="explore-search"><Search size={19}/><input aria-label="Search people" placeholder="Search people…" value={search} onChange={e => setSearch(e.target.value)}/></div>{searchedPeople.length ? <div className="people-grid">{searchedPeople.map(person => <PersonCard key={person.$id} person={person} following={following.includes(person.user_id)} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={28}/><b>No people found</b><p>Try another name.</p></div>}</> : friendPeople.length ? <div className="people-grid">{friendPeople.map(person => <PersonCard key={person.$id} person={person} following={true} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={30}/><b>Build your circle</b><p>Find people you know and follow them to see their updates.</p><button className="primary" onClick={() => setPeopleMode("Discover People")}>Discover People</button></div>}
+          <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Friends</h1><p>Everyone who joins All In One appears here. Follow each other to unlock chat.</p></div></div>
+          <div className="explore-search"><Search size={19}/><input aria-label="Search friends" placeholder="Search members…" value={search} onChange={e => setSearch(e.target.value)}/></div>
+          {searchedPeople.length ? <div className="people-grid">{searchedPeople.map(person => <PersonCard key={person.$id} person={person} following={following.includes(person.user_id)} mutual={friendPeople.some(friend => friend.user_id === person.user_id)} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={28}/><b>No members found</b><p>New accounts will appear here automatically.</p></div>}
         </section>}
 
         {!guestLock && page === "Create" && <section className="create-page">
