@@ -14,17 +14,22 @@ export const storage = new Storage(client);
 const functions = new Functions(client);
 
 async function runChatFunction(payload) {
+  // Pass the signed-in member's JWT to the function. Without this header Appwrite
+  // executes the request as guests, so the function cannot identify the member.
+  const sessionJwt = await account.createJWT();
   const execution = await functions.createExecution({
     functionId: "chat-secure",
     body: JSON.stringify(payload),
     async: false,
-    xpath: "/",
-    method: "POST"
+    path: "/",
+    method: "POST",
+    headers: { "x-appwrite-user-jwt": sessionJwt.jwt }
   });
   let result = {};
-  try { result = JSON.parse(execution.responseBody || "{}"); } catch { throw new Error("Chat service returned an unreadable response."); }
+  try { result = JSON.parse(execution.responseBody || "{}"); }
+  catch { throw new Error("Chat service returned an unreadable response."); }
   if (execution.responseStatusCode < 200 || execution.responseStatusCode >= 300 || !result.ok) {
-    throw new Error(result.error || "Chat service could not complete the request.");
+    throw new Error(result.error || `Chat service failed (HTTP ${execution.responseStatusCode || "unknown"}).`);
   }
   return result;
 }
@@ -242,7 +247,9 @@ export async function listConversations(userId) {
   return [...(one.rows || []), ...(two.rows || [])].sort((a,b) => new Date(b.updated_at || b.$updatedAt) - new Date(a.updated_at || a.$updatedAt));
 }
 export async function getOrCreateConversation(user, otherUserId) {
+  if (!user?.$id || !otherUserId) throw new Error("Please sign in and choose a member to message.");
   const result = await runChatFunction({ action: "createConversation", otherUserId });
+  if (!result.conversation?.$id) throw new Error("Chat could not open this conversation. Please try again.");
   return result.conversation;
 }
 export async function listMessages(conversationId) {
