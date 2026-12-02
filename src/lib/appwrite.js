@@ -227,14 +227,29 @@ export async function listPeople(currentUserId) {
 }
 
 export async function listMyFollows(userId) {
-  const result = await tables.listRows({ databaseId, tableId: "follows", queries: [Query.equal("follower_id", userId), Query.limit(100)] });
+  const id = typeof userId === "string" ? userId.trim() : "";
+  if (!id) return [];
+  const result = await tables.listRows({
+    databaseId, tableId: "follows",
+    queries: [Query.equal("follower_id", id), Query.limit(100)]
+  });
   return result.rows || [];
 }
 
 export async function toggleFollow(user, targetUserId) {
+  const followerId = typeof user?.$id === "string" ? user.$id.trim() : "";
+  const followingId = typeof targetUserId === "string" ? targetUserId.trim() : "";
+  if (!followerId) throw new Error("Please sign in before following a member.");
+  if (!followingId) throw new Error("Choose a valid member to follow.");
+  if (followerId === followingId) throw new Error("You cannot follow your own account.");
+
   const result = await tables.listRows({
     databaseId, tableId: "follows",
-    queries: [Query.equal("follower_id", user.$id), Query.equal("following_id", targetUserId), Query.limit(1)]
+    queries: [
+      Query.equal("follower_id", followerId),
+      Query.equal("following_id", followingId),
+      Query.limit(1)
+    ]
   });
   if (result.rows?.length) {
     await tables.deleteRow({ databaseId, tableId: "follows", rowId: result.rows[0].$id });
@@ -242,8 +257,8 @@ export async function toggleFollow(user, targetUserId) {
   }
   await tables.createRow({
     databaseId, tableId: "follows", rowId: ID.unique(),
-    data: { follower_id: user.$id, following_id: targetUserId, created_at: new Date().toISOString() },
-    permissions: ownerPermissions(user.$id)
+    data: { follower_id: followerId, following_id: followingId, created_at: new Date().toISOString() },
+    permissions: ownerPermissions(followerId)
   });
   return true;
 }
@@ -293,7 +308,12 @@ export async function markMessageRead(messageId) {
 }
 
 export async function listFollowers(userId) {
-  const result = await tables.listRows({ databaseId, tableId: "follows", queries: [Query.equal("following_id", userId), Query.limit(100)] });
+  const id = typeof userId === "string" ? userId.trim() : "";
+  if (!id) return [];
+  const result = await tables.listRows({
+    databaseId, tableId: "follows",
+    queries: [Query.equal("following_id", id), Query.limit(100)]
+  });
   return result.rows || [];
 }
 export async function createNotification(recipientId, actorId, kind, message, targetId = "") {
