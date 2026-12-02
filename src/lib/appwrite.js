@@ -194,7 +194,7 @@ export async function countLikes(postId) {
 }
 
 export async function listPeople(currentUserId) {
-  const result = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.limit(100)] });
+  const result = await tables.listRows({ databaseId, tableId: "profiles", queries: [Query.limit(500)] });
   return (result.rows || []).filter(profile => profile.user_id !== currentUserId);
 }
 
