@@ -29,7 +29,7 @@ self.addEventListener("fetch", event => {
   }
 
   // Cache only versioned static assets; never cache HTML/API responses here.
-  if (/\\.(?:js|css|svg|png|jpe?g|webp|woff2?)$/i.test(url.pathname)) {
+  if (/\.(?:js|css|svg|png|jpe?g|webp|woff2?)$/i.test(url.pathname)) {
     event.respondWith(
       caches.open(CACHE).then(async cache => {
         const cached = await cache.match(request);
