@@ -97,7 +97,7 @@ const orderAsc = field => query('orderAsc', field);
 async function checkMutualFollow(userA, userB, jwt) {
   const [aFollowsB, bFollowsA] = await Promise.all([
     listRows('follows', [equal('follower_id', userA), equal('following_id', userB), limit(1)], serverAuth()),
-    listRows('follows', [equal('follower_id', userB), equal('following_id', userA), limit(1)], jwt)
+    listRows('follows', [equal('follower_id', userB), equal('following_id', userA), limit(1)], serverAuth())
   ]);
   return Boolean(aFollowsB.rows?.length && bFollowsA.rows?.length);
 }
