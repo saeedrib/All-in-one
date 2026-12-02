@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Home, Search, Bell, UserRound, ImagePlus, Heart, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
+import { Home, Search, Bell, UserRound, ImagePlus, Heart, ThumbsUp, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
 import { ID } from "appwrite";
 import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role, inviteToGroup, listMyGroupInvites, respondToGroupInvite, listPageFollowersWithProfiles, setPostReaction } from "./lib/appwrite";
 
@@ -194,6 +194,7 @@ export default function App() {
       }
       if (authMode !== "signup") await account.createEmailPasswordSession({ email, password });
       const signedIn = await account.get();
+      if (authMode === "signup") await ensureProfile(signedIn);
       setUser(signedIn); setAuthOpen(false); setPassword(""); setPage("Home");
     } catch (err) { setAuthError(err.message || "Could not sign in. Please try again."); }
     finally { setBusy(false); }
@@ -483,7 +484,7 @@ export default function App() {
   const guestLock = false;
   return <div className="app-shell">
     <header className="topbar">
-      <button className="brand" onClick={() => setPage("Home")}><span className="brand-mark">A</span><span>All In One</span></button>
+      <button className="brand" onClick={() => setPage("Home")}><span className="brand-mark">A</span><span>ALL IN ONE</span></button>
       <div className="top-actions">
         <><button className="icon-button" aria-label="Notifications" onClick={() => user ? setPage("Notifications") : openAuth("login")}><Bell size={20}/>{unreadNotifications > 0 && <span className="notification-badge">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}</button><button className="icon-button" aria-label="More options" onClick={() => setMenuOpen(true)}><MoreVertical size={21}/></button></>
       </div>
@@ -650,7 +651,7 @@ function PostCard({ post, user, profile, liked, reaction, likeCount, onReact, on
           <button type="button" className="reaction-choice" aria-label="Love" onClick={() => { onReact(post.$id, "Love"); setShowReactions(false); }}>❤️</button>
         </div>}
         <button className={currentReaction ? "post-action liked" : "post-action"} onClick={() => currentReaction ? onReact(post.$id, currentReaction) : onReact(post.$id, "Like")} onContextMenu={e => { e.preventDefault(); setShowReactions(v => !v); }}>
-          {currentReaction === "Love" ? <Heart size={20} fill="currentColor"/> : <span className="reaction-like-icon">👍</span>}
+          {currentReaction === "Love" ? <Heart size={20} fill="currentColor"/> : <ThumbsUp size={20} fill="currentColor"/>}
           <span>{currentReaction || "Like"}</span>
         </button>
         <button type="button" className="reaction-more" aria-label="More reactions" onClick={() => setShowReactions(v => !v)}>⌄</button>
