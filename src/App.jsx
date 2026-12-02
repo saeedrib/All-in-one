@@ -152,6 +152,23 @@ export default function App() {
   }, [user]);
 
   useEffect(() => {
+    if (!user || page !== "Friends") return;
+    let active = true;
+    const refreshFollowStatus = async () => {
+      try {
+        const [mine, theirs] = await Promise.all([listMyFollows(user.$id), listFollowers(user.$id)]);
+        if (active) {
+          setFollowing(mine.map(row => row.following_id));
+          setFollowers(theirs.map(row => row.follower_id));
+        }
+      } catch {}
+    };
+    refreshFollowStatus();
+    const timer = setInterval(refreshFollowStatus, 15000);
+    return () => { active = false; clearInterval(timer); };
+  }, [user, page]);
+
+  useEffect(() => {
     if (!activeConversation || !user) return;
     let alive = true;
     const refresh = async () => {
