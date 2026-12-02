@@ -6,10 +6,17 @@ function response(data, status = 200) {
   return Response.json(data, { status });
 }
 
-function perms(a, b) {
+function conversationPerms(a, b) {
   return [
-    `read("user:${a}")`, `update("user:${a}")`, `delete("user:${a}")`,
-    `read("user:${b}")`, `update("user:${b}")`, `delete("user:${b}")`
+    `read("user:${a}")`, `update("user:${a}")`,
+    `read("user:${b}")`, `update("user:${b}")`
+  ];
+}
+
+function messagePerms(sender, recipient) {
+  return [
+    `read("user:${sender}")`, `update("user:${sender}")`, `delete("user:${sender}")`,
+    `read("user:${recipient}")`, `update("user:${recipient}")`
   ];
 }
 
@@ -40,13 +47,11 @@ async function getUser(jwt) {
   return api('/account', 'GET', undefined, jwt);
 }
 
-// IMPORTANT: TablesDB List Rows is GET. POST to this URL creates a row,
-// and without rowId/data Appwrite returns "The row data is missing".
 async function listRows(table, queries, jwt) {
-  const query = new URLSearchParams();
-  for (const item of queries) query.append('queries[]', item);
+  const params = new URLSearchParams();
+  for (const item of queries) params.append('queries[]', item);
   return api(
-    `/tablesdb/${DATABASE}/tables/${encodeURIComponent(table)}/rows?${query.toString()}`,
+    `/tablesdb/${DATABASE}/tables/${encodeURIComponent(table)}/rows?${params.toString()}`,
     'GET',
     undefined,
     jwt
@@ -62,23 +67,35 @@ async function createRow(table, data, permissions, jwt) {
   );
 }
 
-async function updateRow(table, rowId, data, permissions, jwt) {
+// Do not send a permissions field when no permission change is intended.
+async function updateRow(table, rowId, data, jwt) {
   return api(
     `/tablesdb/${DATABASE}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
     'PATCH',
-    { data, permissions },
+    { data },
     jwt
   );
 }
 
-// Appwrite REST expects each queries[] value to be a JSON-encoded Query object,
-// not the human-readable equal("field", [...]) expression.
-const query = (method, attribute, values = []) => JSON.stringify({ method, ...(attribute ? { attribute } : {}), values });
-const equal = (field, value) => query('equal', field, [value]);
-const limit = (value) => query('limit', undefined, [value]);
-const orderAsc = (field) => query('orderAsc', field);
+// Appwrite REST queries are JSON-encoded Query objects. orderAsc has no values.
+const query = (method, attribute, values) => JSON.stringify({
+  method,
+  ...(attribute ? { attribute } : {}),
+  ...(values !== undefined ? { values } : {})
+});
+const equal = (field, value) => query('equal', field, Array.isArray(value) ? value : [value]);
+const limit = value => query('limit', undefined, [value]);
+const orderAsc = field => query('orderAsc', field);
 
-export default async ({ req, log, error }) => {
+async function checkMutualFollow(userA, userB, jwt) {
+  const [aFollowsB, bFollowsA] = await Promise.all([
+    listRows('follows', [equal('follower_id', userA), equal('following_id', userB), limit(1)], jwt),
+    listRows('follows', [equal('follower_id', userB), equal('following_id', userA), limit(1)], jwt)
+  ]);
+  return Boolean(aFollowsB.rows?.length && bFollowsA.rows?.length);
+}
+
+export default async ({ req, error }) => {
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const jwt = String(body.userJwt || '');
@@ -91,6 +108,11 @@ export default async ({ req, log, error }) => {
 
       const target = await listRows('profiles', [equal('user_id', other), limit(1)], jwt);
       if (!target.rows?.length) return response({ ok: false, error: 'This member profile could not be found.' }, 404);
+
+      const isMutual = await checkMutualFollow(user.$id, other, jwt);
+      if (!isMutual) {
+        return response({ ok: false, error: 'You can chat after you and this member follow each other.' }, 403);
+      }
 
       const participants = [user.$id, other].sort();
       const existing = await listRows('conversations', [
@@ -105,12 +127,14 @@ export default async ({ req, log, error }) => {
         user_two: participants[1],
         last_message: '',
         updated_at: new Date().toISOString()
-      }, perms(participants[0], participants[1]), jwt);
+      }, conversationPerms(participants[0], participants[1]), jwt);
       return response({ ok: true, conversation });
     }
 
     if (action === 'sendMessage') {
       const conversationId = String(body.conversationId || '');
+      if (!conversationId) return response({ ok: false, error: 'Missing conversation ID.' }, 400);
+
       const result = await listRows('conversations', [equal('$id', conversationId), limit(1)], jwt);
       const conversation = result.rows?.[0];
       if (!conversation || ![conversation.user_one, conversation.user_two].includes(user.$id)) {
@@ -130,18 +154,20 @@ export default async ({ req, log, error }) => {
         content,
         is_read: false,
         created_at: new Date().toISOString()
-      }, perms(user.$id, recipient), jwt);
+      }, messagePerms(user.$id, recipient), jwt);
 
       await updateRow('conversations', conversationId, {
         last_message: content,
         updated_at: new Date().toISOString()
-      }, perms(user.$id, recipient), jwt);
+      }, jwt);
 
       return response({ ok: true, message });
     }
 
     if (action === 'listMessages') {
       const conversationId = String(body.conversationId || '');
+      if (!conversationId) return response({ ok: false, error: 'Missing conversation ID.' }, 400);
+
       const result = await listRows('conversations', [equal('$id', conversationId), limit(1)], jwt);
       const conversation = result.rows?.[0];
       if (!conversation || ![conversation.user_one, conversation.user_two].includes(user.$id)) {
@@ -158,21 +184,15 @@ export default async ({ req, log, error }) => {
 
     if (action === 'markRead') {
       const messageId = String(body.messageId || '');
+      if (!messageId) return response({ ok: false, error: 'Missing message ID.' }, 400);
+
       const result = await listRows('messages', [equal('$id', messageId), limit(1)], jwt);
       const message = result.rows?.[0];
       if (!message || message.recipient_id !== user.$id) {
         return response({ ok: false, error: 'Only the recipient can mark this message as read.' }, 403);
       }
 
-      const conversations = await listRows('conversations', [
-        equal('$id', message.conversation_id),
-        limit(1)
-      ], jwt);
-      const conversation = conversations.rows?.[0];
-      if (!conversation) return response({ ok: false, error: 'Conversation not found.' }, 404);
-
-      const updated = await updateRow('messages', messageId, { is_read: true },
-        perms(conversation.user_one, conversation.user_two), jwt);
+      const updated = await updateRow('messages', messageId, { is_read: true }, jwt);
       return response({ ok: true, message: updated });
     }
 
