@@ -20,13 +20,13 @@ function messagePerms(sender, recipient) {
   ];
 }
 
-async function api(path, method = 'GET', body, jwt) {
-  if (!jwt) throw Object.assign(new Error('Please sign in again.'), { status: 401 });
+async function api(path, method = 'GET', body, auth = {}) {
   const headers = {
     'Content-Type': 'application/json',
-    'X-Appwrite-Project': PROJECT,
-    'X-Appwrite-JWT': jwt
+    'X-Appwrite-Project': PROJECT
   };
+  if (auth.jwt) headers['X-Appwrite-JWT'] = auth.jwt;
+  if (auth.apiKey) headers['X-Appwrite-Key'] = auth.apiKey;
   const result = await fetch(`${ENDPOINT}${path}`, {
     method,
     headers,
@@ -44,7 +44,14 @@ async function api(path, method = 'GET', body, jwt) {
 }
 
 async function getUser(jwt) {
-  return api('/account', 'GET', undefined, jwt);
+  if (!jwt) throw Object.assign(new Error('Please sign in again.'), { status: 401 });
+  return api('/account', 'GET', undefined, { jwt });
+}
+
+function serverAuth() {
+  const apiKey = process.env.APPWRITE_API_KEY || process.env.APPWRITE_FUNCTION_API_KEY;
+  if (!apiKey) throw Object.assign(new Error('Chat service is not configured: missing APPWRITE_API_KEY.'), { status: 503 });
+  return { apiKey };
 }
 
 async function listRows(table, queries, jwt) {
@@ -54,7 +61,7 @@ async function listRows(table, queries, jwt) {
     `/tablesdb/${DATABASE}/tables/${encodeURIComponent(table)}/rows?${params.toString()}`,
     'GET',
     undefined,
-    jwt
+    serverAuth()
   );
 }
 
@@ -63,7 +70,7 @@ async function createRow(table, data, permissions, jwt) {
     `/tablesdb/${DATABASE}/tables/${encodeURIComponent(table)}/rows`,
     'POST',
     { rowId: crypto.randomUUID(), data, permissions },
-    jwt
+    serverAuth()
   );
 }
 
@@ -73,7 +80,7 @@ async function updateRow(table, rowId, data, jwt) {
     `/tablesdb/${DATABASE}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(rowId)}`,
     'PATCH',
     { data },
-    jwt
+    serverAuth()
   );
 }
 
@@ -89,7 +96,7 @@ const orderAsc = field => query('orderAsc', field);
 
 async function checkMutualFollow(userA, userB, jwt) {
   const [aFollowsB, bFollowsA] = await Promise.all([
-    listRows('follows', [equal('follower_id', userA), equal('following_id', userB), limit(1)], jwt),
+    listRows('follows', [equal('follower_id', userA), equal('following_id', userB), limit(1)], serverAuth()),
     listRows('follows', [equal('follower_id', userB), equal('following_id', userA), limit(1)], jwt)
   ]);
   return Boolean(aFollowsB.rows?.length && bFollowsA.rows?.length);
@@ -106,10 +113,10 @@ export default async ({ req, error }) => {
       const other = String(body.otherUserId || '');
       if (!other || other === user.$id) return response({ ok: false, error: 'Choose another member.' }, 400);
 
-      const target = await listRows('profiles', [equal('user_id', other), limit(1)], jwt);
+      const target = await listRows('profiles', [equal('user_id', other), limit(1)], serverAuth());
       if (!target.rows?.length) return response({ ok: false, error: 'This member profile could not be found.' }, 404);
 
-      const isMutual = await checkMutualFollow(user.$id, other, jwt);
+      const isMutual = await checkMutualFollow(user.$id, other, serverAuth());
       if (!isMutual) {
         return response({ ok: false, error: 'You can chat after you and this member follow each other.' }, 403);
       }
@@ -119,7 +126,7 @@ export default async ({ req, error }) => {
         equal('user_one', participants[0]),
         equal('user_two', participants[1]),
         limit(1)
-      ], jwt);
+      ], serverAuth());
       if (existing.rows?.length) return response({ ok: true, conversation: existing.rows[0] });
 
       const conversation = await createRow('conversations', {
@@ -127,7 +134,7 @@ export default async ({ req, error }) => {
         user_two: participants[1],
         last_message: '',
         updated_at: new Date().toISOString()
-      }, conversationPerms(participants[0], participants[1]), jwt);
+      }, conversationPerms(participants[0], participants[1]), serverAuth());
       return response({ ok: true, conversation });
     }
 
@@ -135,7 +142,7 @@ export default async ({ req, error }) => {
       const conversationId = String(body.conversationId || '');
       if (!conversationId) return response({ ok: false, error: 'Missing conversation ID.' }, 400);
 
-      const result = await listRows('conversations', [equal('$id', conversationId), limit(1)], jwt);
+      const result = await listRows('conversations', [equal('$id', conversationId), limit(1)], serverAuth());
       const conversation = result.rows?.[0];
       if (!conversation || ![conversation.user_one, conversation.user_two].includes(user.$id)) {
         return response({ ok: false, error: 'You are not a participant in this conversation.' }, 403);
@@ -154,12 +161,12 @@ export default async ({ req, error }) => {
         content,
         is_read: false,
         created_at: new Date().toISOString()
-      }, messagePerms(user.$id, recipient), jwt);
+      }, messagePerms(user.$id, recipient), serverAuth());
 
       await updateRow('conversations', conversationId, {
         last_message: content,
         updated_at: new Date().toISOString()
-      }, jwt);
+      }, serverAuth());
 
       return response({ ok: true, message });
     }
@@ -168,7 +175,7 @@ export default async ({ req, error }) => {
       const conversationId = String(body.conversationId || '');
       if (!conversationId) return response({ ok: false, error: 'Missing conversation ID.' }, 400);
 
-      const result = await listRows('conversations', [equal('$id', conversationId), limit(1)], jwt);
+      const result = await listRows('conversations', [equal('$id', conversationId), limit(1)], serverAuth());
       const conversation = result.rows?.[0];
       if (!conversation || ![conversation.user_one, conversation.user_two].includes(user.$id)) {
         return response({ ok: false, error: 'You are not allowed to read this conversation.' }, 403);
@@ -178,7 +185,7 @@ export default async ({ req, error }) => {
         equal('conversation_id', conversationId),
         orderAsc('created_at'),
         limit(100)
-      ], jwt);
+      ], serverAuth());
       return response({ ok: true, messages: messages.rows || [] });
     }
 
@@ -186,13 +193,13 @@ export default async ({ req, error }) => {
       const messageId = String(body.messageId || '');
       if (!messageId) return response({ ok: false, error: 'Missing message ID.' }, 400);
 
-      const result = await listRows('messages', [equal('$id', messageId), limit(1)], jwt);
+      const result = await listRows('messages', [equal('$id', messageId), limit(1)], serverAuth());
       const message = result.rows?.[0];
       if (!message || message.recipient_id !== user.$id) {
         return response({ ok: false, error: 'Only the recipient can mark this message as read.' }, 403);
       }
 
-      const updated = await updateRow('messages', messageId, { is_read: true }, jwt);
+      const updated = await updateRow('messages', messageId, { is_read: true }, serverAuth());
       return response({ ok: true, message: updated });
     }
 
