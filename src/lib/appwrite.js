@@ -19,11 +19,10 @@ async function runChatFunction(payload) {
   const sessionJwt = await account.createJWT();
   const execution = await functions.createExecution({
     functionId: "chat-secure",
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, userJwt: sessionJwt.jwt }),
     async: false,
     path: "/",
-    method: "POST",
-    headers: { "x-appwrite-user-jwt": sessionJwt.jwt }
+    method: "POST"
   });
   let result = {};
   try { result = JSON.parse(execution.responseBody || "{}"); }
