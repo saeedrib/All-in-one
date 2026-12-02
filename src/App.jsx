@@ -277,6 +277,15 @@ export default function App() {
       setLiked(old => next ? (old.includes(postId) ? old : [...old, postId]) : old.filter(id => id !== postId));
       if (!previous && next) setLikeCounts(old => ({ ...old, [postId]: (old[postId] || 0) + 1 }));
       if (previous && !next) setLikeCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) - 1) }));
+      setReactionCounts(old => {
+        const current = old[postId] || { like: 0, love: 0 };
+        const updated = { ...current };
+        if (previous === "Love") updated.love = Math.max(0, updated.love - 1);
+        else if (previous === "Like" || (previous === null && liked.includes(postId))) updated.like = Math.max(0, updated.like - 1);
+        if (next === "Love") updated.love += 1;
+        else if (next === "Like") updated.like += 1;
+        return { ...old, [postId]: updated };
+      });
       if (next && !previous) {
         const target = [...feed,...groupPosts,...pagePosts].find(x => x.$id === postId);
         if (target) createNotification(target.user_id, user.$id, "like", (profile?.display_name || user.name || "Someone") + (next === "Love" ? " loved your post." : " liked your post."), postId).catch(() => {});
@@ -298,6 +307,7 @@ export default function App() {
     try {
       const row = await addComment(user, postId, content);
       setCommentsByPost(old => ({ ...old, [postId]: [...(old[postId] || []), { ...row, author: profile?.display_name || user.name }] }));
+      setCommentCounts(old => ({ ...old, [postId]: (old[postId] || 0) + 1 }));
       const target = [...feed,...groupPosts,...pagePosts].find(x => x.$id === postId); if (target) createNotification(target.user_id, user.$id, "comment", (profile?.display_name || user.name || "Someone") + " commented on your post.", postId).catch(() => {});
       setCommentDrafts(old => ({ ...old, [postId]: "" }));
     } catch (err) { setNotice(err.message || "Could not post comment."); }
@@ -315,6 +325,7 @@ export default function App() {
     try {
       await deleteComment(comment.$id);
       setCommentsByPost(old => ({ ...old, [postId]: (old[postId] || []).filter(x => x.$id !== comment.$id) }));
+      setCommentCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) - 1) }));
     } catch (err) { setNotice("Could not delete comment."); }
   }
   async function editMyPost(post) {
@@ -582,7 +593,7 @@ export default function App() {
             {editingProfile && <form className="profile-edit-form" onSubmit={saveProfile}><label>Display name<input value={profileName} onChange={e => setProfileName(e.target.value)} required/></label><label>Bio<textarea value={profileBio} onChange={e => setProfileBio(e.target.value)} rows="3" maxLength="160"/></label><label>Location<input value={profileDetails.location} onChange={e => setProfileDetails(v => ({...v,location:e.target.value}))}/></label><label>Website<input value={profileDetails.website} onChange={e => setProfileDetails(v => ({...v,website:e.target.value}))}/></label><label>Work<input value={profileDetails.work} onChange={e => setProfileDetails(v => ({...v,work:e.target.value}))}/></label><label>Education<input value={profileDetails.education} onChange={e => setProfileDetails(v => ({...v,education:e.target.value}))}/></label><button className="primary">Save profile</button></form>}
           </div>
           <div className="profile-tabs"><button className={profileTab === "Posts" ? "active" : ""} onClick={() => setProfileTab("Posts")}>Posts</button><button className={profileTab === "Replies" ? "active" : ""} onClick={() => setProfileTab("Replies")}>Replies</button></div>
-          {profileTab === "Posts" ? <div className="feed-list">{myPosts.length ? myPosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onReact={handleReaction} reaction={myReactions[post.$id] || (liked.includes(post.$id) ? "Like" : null)} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)} onOpenPhoto={setLightbox}/>) : <div className="empty card"><b>No posts on your profile</b><p>Posts you share will appear here.</p></div>}</div> : <div className="empty card"><b>No replies yet</b><p>Your comments will appear here.</p></div>}
+          {profileTab === "Posts" ? <div className="feed-list">{myPosts.length ? myPosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} reactionCounts={reactionCounts[post.$id] || {like:0,love:0}} commentCount={commentCounts[post.$id] || 0} shareCount={shareCounts[post.$id] ?? Number(post.share_count || 0)} onReact={handleReaction} reaction={myReactions[post.$id] || (liked.includes(post.$id) ? "Like" : null)} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)} onOpenPhoto={setLightbox}/>) : <div className="empty card"><b>No posts on your profile</b><p>Posts you share will appear here.</p></div>}</div> : <div className="empty card"><b>No replies yet</b><p>Your comments will appear here.</p></div>}
         </section>}
 
         {!guestLock && page === "Chat" && <section className="chat-page">
