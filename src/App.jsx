@@ -366,6 +366,10 @@ export default function App() {
     } catch (err) { if (err?.name !== "AbortError") setNotice(err.message || "Could not share this post."); }
   }
   async function followPerson(targetId) {
+    if (!user?.$id || !targetId || targetId === user.$id) {
+      setNotice("Please sign in and choose another member.");
+      return;
+    }
     try {
       const yes = await toggleFollow(user, targetId);
       setFollowing(old => yes ? [...old, targetId] : old.filter(id => id !== targetId));
