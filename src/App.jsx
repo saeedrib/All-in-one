@@ -188,18 +188,29 @@ export default function App() {
     e.preventDefault(); setAuthError(""); setBusy(true);
     try {
       if (!isConfigured) throw new Error("Appwrite configuration is incomplete.");
+      let signedIn = null;
+      // Keep the existing device session. Appwrite prohibits creating a second
+      // session while one is already active on this browser/device.
+      try { signedIn = await account.get(); } catch { signedIn = null; }
+
       if (authMode === "signup") {
         if (!displayName.trim()) throw new Error("Please enter your name.");
         if (!gender || !dateOfBirth || !phoneNumber.trim()) throw new Error("Please complete gender, date of birth and phone number.");
         const birth = new Date(dateOfBirth + "T00:00:00");
         const age = (Date.now() - birth.getTime()) / 31557600000;
         if (!Number.isFinite(birth.getTime()) || age < 13 || age > 120) throw new Error("Please enter a valid date of birth. You must be at least 13 years old.");
+        if (signedIn) {
+          await account.deleteSession({ sessionId: "current" });
+          signedIn = null;
+        }
         await account.create({ userId: ID.unique(), email, password, name: displayName.trim() });
-        await account.createEmailPasswordSession({ email, password });
+        signedIn = await account.createEmailPasswordSession({ email, password });
+        signedIn = await account.get();
         await account.updatePrefs({ gender, date_of_birth: dateOfBirth, phone_number: phoneNumber.trim() });
+      } else if (!signedIn) {
+        await account.createEmailPasswordSession({ email, password });
+        signedIn = await account.get();
       }
-      if (authMode !== "signup") await account.createEmailPasswordSession({ email, password });
-      const signedIn = await account.get();
       if (authMode === "signup") await ensureProfile(signedIn);
       setUser(signedIn); setAuthOpen(false); setPassword(""); setPage("Home");
     } catch (err) {
