@@ -151,7 +151,7 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     const refreshNotifications = async () => { try { setNotifications(await listNotifications(user.$id)); } catch {} };
-    const timer = setInterval(refreshNotifications, 15000);
+    const timer = setInterval(refreshNotifications, 5000);
     return () => clearInterval(timer);
   }, [user]);
 
@@ -386,6 +386,7 @@ export default function App() {
       setFollowing(mine.map(row => row.following_id));
       setFollowers(theirs.map(row => row.follower_id));
       if (accept) {
+        createNotification(item.actor_id, user.$id, "friend_accepted", (profile?.display_name || user.name || "Someone") + " accepted your friend request.", user.$id).catch(() => {});
         const person = people.find(row => row.user_id === item.actor_id) || { user_id: item.actor_id, display_name: "Friend" };
         const conversation = await getOrCreateConversation(user, item.actor_id);
         setMessages([]);
