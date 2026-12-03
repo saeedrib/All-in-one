@@ -301,11 +301,10 @@ export async function updateProfile(user, fields) {
 export async function listConversations(userId) {
   const id = typeof userId === "string" ? userId.trim() : "";
   if (!id) return [];
-  const [one, two] = await Promise.all([
-    tables.listRows({ databaseId, tableId: "conversations", queries: [Query.equal("user_one", id), Query.limit(100)] }),
-    tables.listRows({ databaseId, tableId: "conversations", queries: [Query.equal("user_two", id), Query.limit(100)] })
-  ]);
-  return [...(one.rows || []), ...(two.rows || [])].sort((a,b) => new Date(b.updated_at || b.$updatedAt) - new Date(a.updated_at || a.$updatedAt));
+  // Conversation rows are private. Fetch them through the authenticated
+  // server function, which filters strictly to the signed-in participant.
+  const result = await runChatFunction({ action: "listConversations" });
+  return result.conversations || [];
 }
 export async function getOrCreateConversation(user, otherUserId) {
   if (!user?.$id || !otherUserId) throw new Error("Please sign in and choose a member to message.");
