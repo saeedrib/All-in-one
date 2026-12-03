@@ -338,6 +338,35 @@ export async function listFollowers(userId) {
   });
   return result.rows || [];
 }
+export async function sendFriendRequest(user, targetUserId, displayName = "Someone") {
+  const senderId = typeof user?.$id === "string" ? user.$id.trim() : "";
+  const recipientId = typeof targetUserId === "string" ? targetUserId.trim() : "";
+  if (!senderId || !recipientId || senderId === recipientId) throw new Error("Choose another member.");
+  const existing = await tables.listRows({ databaseId, tableId: "follows", queries: [Query.equal("follower_id", senderId), Query.equal("following_id", recipientId), Query.limit(1)] });
+  if (!existing.rows?.length) {
+    await tables.createRow({ databaseId, tableId: "follows", rowId: ID.unique(), data: { follower_id: senderId, following_id: recipientId, created_at: new Date().toISOString() }, permissions: ownerPermissions(senderId) });
+  }
+  const pending = await tables.listRows({ databaseId, tableId: "notifications", queries: [Query.equal("user_id", recipientId), Query.equal("actor_id", senderId), Query.equal("kind", "friend_request"), Query.limit(1)] });
+  if (pending.rows?.length) return pending.rows[0];
+  return createNotification(recipientId, senderId, "friend_request", displayName + " sent you a friend request.", senderId);
+}
+
+export async function respondToFriendRequest(user, notification, accept) {
+  const recipientId = typeof user?.$id === "string" ? user.$id.trim() : "";
+  const senderId = typeof notification?.actor_id === "string" ? notification.actor_id.trim() : "";
+  if (!recipientId || !senderId || notification?.kind !== "friend_request" || notification.user_id !== recipientId) throw new Error("This friend request is no longer available.");
+  if (accept) {
+    const existing = await tables.listRows({ databaseId, tableId: "follows", queries: [Query.equal("follower_id", recipientId), Query.equal("following_id", senderId), Query.limit(1)] });
+    if (!existing.rows?.length) {
+      await tables.createRow({ databaseId, tableId: "follows", rowId: ID.unique(), data: { follower_id: recipientId, following_id: senderId, created_at: new Date().toISOString() }, permissions: ownerPermissions(recipientId) });
+    }
+    return tables.updateRow({ databaseId, tableId: "notifications", rowId: notification.$id, data: { kind: "friend_request_accepted", message: "You accepted this friend request.", is_read: true } });
+  }
+  const outgoing = await tables.listRows({ databaseId, tableId: "follows", queries: [Query.equal("follower_id", senderId), Query.equal("following_id", recipientId), Query.limit(1)] });
+  if (outgoing.rows?.[0]) await tables.deleteRow({ databaseId, tableId: "follows", rowId: outgoing.rows[0].$id });
+  return tables.updateRow({ databaseId, tableId: "notifications", rowId: notification.$id, data: { kind: "friend_request_declined", message: "You declined this friend request.", is_read: true } });
+}
+
 export async function createNotification(recipientId, actorId, kind, message, targetId = "") {
   if (!recipientId || recipientId === actorId) return null;
   return tables.createRow({
