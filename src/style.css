@@ -567,3 +567,10 @@
 .post-count-comments{border:0;background:transparent;cursor:pointer;font-family:inherit}
 .post-count-comments:hover{text-decoration:underline}
 @media(max-width:420px){.post-stats.post-counts{gap:2px;padding:11px 0}.post-count{gap:4px;font-size:12px}.post-count strong{font-size:13px}.post-count svg{width:14px;height:14px}}
+
+
+/* Friend request actions */
+.notification-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left}
+.notification-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+.friend-request-actions{display:flex;gap:8px;margin-top:6px}
+.friend-request-actions button{min-width:82px;min-height:38px}
