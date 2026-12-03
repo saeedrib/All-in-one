@@ -557,3 +557,13 @@
  .auth-register-card{min-height:0;border-radius:16px}
  .auth-register-form{padding:24px 20px}
 }
+
+
+/* Facebook-style post activity counters */
+.post-stats.post-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:6px;padding:12px 2px;border-bottom:1px solid var(--line);color:var(--text);font-size:14px}
+.post-count{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;color:var(--text);font-size:13px;font-weight:600;white-space:nowrap}
+.post-count svg{flex:0 0 auto;color:#1877f2}
+.post-count strong{font-size:14px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+.post-count-comments{border:0;background:transparent;cursor:pointer;font-family:inherit}
+.post-count-comments:hover{text-decoration:underline}
+@media(max-width:420px){.post-stats.post-counts{gap:2px;padding:11px 0}.post-count{gap:4px;font-size:12px}.post-count strong{font-size:13px}.post-count svg{width:14px;height:14px}}
