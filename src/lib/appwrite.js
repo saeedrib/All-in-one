@@ -82,9 +82,9 @@ export async function ensureProfile(user) {
   }
 }
 
-export async function loadFeed() {
+export async function loadFeed(forceRefresh = false) {
   const [postResult] = await Promise.all([
-    tables.listRows({ databaseId, tableId: "posts", queries: [Query.isNull("group_id"), Query.isNull("page_id"), Query.orderDesc("created_at"), Query.limit(30)], ttl: 8 })
+    tables.listRows({ databaseId, tableId: "posts", queries: [Query.isNull("group_id"), Query.isNull("page_id"), Query.orderDesc("created_at"), Query.limit(30)], ttl: forceRefresh ? 0 : 8 })
   ]);
   const rows = postResult.rows || [];
   const ids = [...new Set(rows.map(row => row.user_id))];
