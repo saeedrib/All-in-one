@@ -32,6 +32,8 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [feed, setFeed] = useState([]);
   const [feedLoading, setFeedLoading] = useState(false);
+  const [feedRefreshing, setFeedRefreshing] = useState(false);
+  const [touchStartY, setTouchStartY] = useState(0);
   const [page, setPage] = useState("Home");
   const [peopleMode, setPeopleMode] = useState("My Friends");
   const [lightbox, setLightbox] = useState(null);
@@ -200,6 +202,18 @@ export default function App() {
   const friendPeople = useMemo(() => people.filter(p => following.includes(p.user_id) && followers.includes(p.user_id)), [people, following, followers]);
   const chatEligiblePeople = friendPeople;
   const unreadNotifications = notifications.filter(item => !item.is_read).length;
+
+  async function refreshFeed() {
+    if (!user || feedRefreshing) return;
+    setFeedRefreshing(true);
+    try {
+      const latest = await loadFeed(true);
+      setFeed(latest);
+      setShareCounts(Object.fromEntries(latest.map(post => [post.$id, Number(post.share_count || 0)])));
+      setNotice("Feed updated.");
+    } catch { setNotice("Could not refresh posts. Check your connection."); }
+    finally { setFeedRefreshing(false); }
+  }
 
   function openAuth(mode = "login") {
     setAuthMode(mode); setAuthError(""); setAuthOpen(true);
@@ -602,8 +616,8 @@ export default function App() {
       <main className="main-content">
         {guestLock ? <section className="guest-wall card"><div className="guest-wall-icon"><UserRound size={30}/></div><span className="eyebrow">ALL IN ONE COMMUNITY</span><h1>Log in or create an account to continue</h1><p>Create an account or log in to view posts, comment, like, connect and chat.</p><div className="guest-wall-actions"><button className="primary" onClick={() => { setAuthMode("signup"); setAuthOpen(true); setAuthError(""); }}>Create account</button><button className="outline" onClick={() => openAuth("login")}>Log in</button></div></section> : null}
 
-        {!guestLock && page === "Home" && <section className="page-feed">
-          <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Home</h1><p>See what your friends and community are sharing.</p></div><button className="primary small" onClick={() => setPage("Create")}><Plus size={17}/> Create post</button></div>
+        {!guestLock && page === "Home" && <section className="page-feed" onTouchStart={e => { if (window.scrollY <= 2) setTouchStartY(e.touches[0].clientY); }} onTouchEnd={e => { const distance = e.changedTouches[0].clientY - touchStartY; if (touchStartY > 0 && distance > 85 && window.scrollY <= 2) refreshFeed(); setTouchStartY(0); }}>
+          <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Home</h1><p>See what your friends and community are sharing.</p></div><div className="feed-heading-actions"><button className="outline small" onClick={refreshFeed} disabled={feedRefreshing}>{feedRefreshing ? "Refreshing…" : "Refresh"} </button><button className="primary small" onClick={() => setPage("Create")}><Plus size={17}/> Create post</button></div></div>
           {feedLoading ? <div className="loading-feed card">Loading posts…</div> : feed.length ? <div className="feed-list">{feed.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} reactionCounts={reactionCounts[post.$id] || {like:0,love:0}} commentCount={commentCounts[post.$id] || 0} shareCount={shareCounts[post.$id] ?? Number(post.share_count || 0)} onReact={handleReaction} reaction={myReactions[post.$id] || (liked.includes(post.$id) ? "Like" : null)} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({ ...old, [post.$id]: value }))} submitComment={e => submitComment(e, post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment, post.$id)} onOpenPhoto={setLightbox}/>)}</div> : <div className="empty card"><MessageCircle size={30}/><b>Your feed is waiting</b><p>Be the first to share a moment with your community.</p><button className="primary" onClick={() => setPage("Create")}>Share a post</button></div>}
         </section>}
 
