@@ -2,21 +2,31 @@ const ENDPOINT = (process.env.APPWRITE_FUNCTION_API_ENDPOINT || 'https://fra.clo
 const PROJECT = process.env.APPWRITE_FUNCTION_PROJECT_ID || '6b0f1825002490ccb238';
 const DATABASE = 'allinone_db';
 
+function validUserId(id) {
+  return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$/.test(id);
+}
+function userRole(id) {
+  if (!validUserId(id)) throw Object.assign(new Error('Invalid Appwrite user ID for permission.'), { status: 400 });
+  return `user:${id}`;
+}
+
 function response(data, status = 200) {
   return Response.json(data, { status });
 }
 
 function conversationPerms(a, b) {
+  const roleA = userRole(a), roleB = userRole(b);
   return [
-    `read("user:${a}")`, `update("user:${a}")`,
-    `read("user:${b}")`, `update("user:${b}")`
+    `read("${roleA}")`, `update("${roleA}")`,
+    `read("${roleB}")`, `update("${roleB}")`
   ];
 }
 
 function messagePerms(sender, recipient) {
+  const senderRole = userRole(sender), recipientRole = userRole(recipient);
   return [
-    `read("user:${sender}")`, `update("user:${sender}")`, `delete("user:${sender}")`,
-    `read("user:${recipient}")`, `update("user:${recipient}")`
+    `read("${senderRole}")`, `update("${senderRole}")`, `delete("${senderRole}")`,
+    `read("${recipientRole}")`, `update("${recipientRole}")`
   ];
 }
 
@@ -111,7 +121,7 @@ export default async ({ req, error }) => {
 
     if (action === 'createConversation') {
       const other = String(body.otherUserId || '');
-      if (!other || other === user.$id) return response({ ok: false, error: 'Choose another member.' }, 400);
+      if (!validUserId(user.$id) || !validUserId(other) || other === user.$id) return response({ ok: false, error: 'Choose another member.' }, 400);
 
       const target = await listRows('profiles', [equal('user_id', other), limit(1)], serverAuth());
       if (!target.rows?.length) return response({ ok: false, error: 'This member profile could not be found.' }, 404);
