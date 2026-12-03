@@ -710,7 +710,11 @@ function PostCard({ post, user, profile, liked, reaction, likeCount, reactionCou
     </div>
     {post.content && <p className="post-copy">{post.content}</p>}
     {post.media_url && (post.media_type === "video" ? <video className="post-media post-video" src={post.media_url} controls playsInline preload="metadata" controlsList="nodownload" aria-label="Post video"/> : <img className="post-media" loading="lazy" decoding="async" src={post.media_url} alt="Post attachment" role="button" tabIndex={0} onClick={() => onOpenPhoto(post.media_url)} onDoubleClick={() => onReact(post.$id, "Like")} onKeyDown={e => { if(e.key === "Enter" || e.key === " ") onOpenPhoto(post.media_url); }}/>)}
-    <div className="post-stats"><span className="reaction-summary">👍 {likeCount} likes</span><button onClick={() => onComment(post.$id)}>{commentCount} comments</button><span className="share-total">{shareCount} shares</span></div>
+    <div className="post-stats post-counts" aria-label="Post activity counts">
+      <span className="post-count"><ThumbsUp size={15} aria-hidden="true"/><b>Like</b><strong>{Number(likeCount) || 0}</strong></span>
+      <button type="button" className="post-count post-count-comments" onClick={() => onComment(post.$id)}><MessageCircle size={15} aria-hidden="true"/><b>Comment</b><strong>{Number(commentCount) || 0}</strong></button>
+      <span className="post-count"><Share2 size={15} aria-hidden="true"/><b>Share</b><strong>{Number(shareCount) || 0}</strong></span>
+    </div>
     <div className="post-actions">
       <div className="reaction-control" onMouseEnter={() => setShowReactions(true)} onMouseLeave={() => setShowReactions(false)}>
         {showReactions && <div className="reaction-picker" role="group" aria-label="Choose a reaction">
