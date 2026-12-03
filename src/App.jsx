@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Home, Search, Bell, UserRound, ImagePlus, Heart, ThumbsUp, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check, Menu } from "lucide-react";
+import { Home, Search, Bell, UserRound, ImagePlus, Heart, ThumbsUp, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check, Menu, ShieldCheck, RefreshCw } from "lucide-react";
 import { ID } from "appwrite";
-import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, sendFriendRequest, respondToFriendRequest, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role, inviteToGroup, listMyGroupInvites, respondToGroupInvite, listPageFollowersWithProfiles, setPostReaction, countReactionTypesForPosts, countCommentsForPosts, recordPostShare } from "./lib/appwrite";
+import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, sendFriendRequest, respondToFriendRequest, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role, inviteToGroup, listMyGroupInvites, respondToGroupInvite, listPageFollowersWithProfiles, setPostReaction, countReactionTypesForPosts, countCommentsForPosts, recordPostShare, loadAdminDashboard } from "./lib/appwrite";
 
 function Avatar({ name = "Member", url, size = "" }) {
   const initial = (name || "M").trim().slice(0, 1).toUpperCase();
@@ -25,6 +25,10 @@ const nav = [
 
 export default function App() {
   const [user, setUser] = useState(null);
+  const [adminData, setAdminData] = useState(null);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminError, setAdminError] = useState("");
+  const isAdmin = ["internationalworldplan@gmail.com", "yahyasaidumodibbo@gmail.com", "nisauljanna58@gmail.com"].includes(String(user?.email || "").toLowerCase());
   const [authChecking, setAuthChecking] = useState(true);
   const [gender, setGender] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
@@ -99,6 +103,8 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [messageDraft, setMessageDraft] = useState("");
 
+  const loadAdminStats = async () => { setAdminLoading(true); setAdminError(""); try { setAdminData(await loadAdminDashboard()); } catch (error) { setAdminError(error.message || "Unable to load dashboard."); } finally { setAdminLoading(false); } };
+  useEffect(() => { if (page === "Admin" && isAdmin && user) loadAdminStats(); }, [page, user?.$id, isAdmin]);
   useEffect(() => { let alive = true; getCurrentUser().then(value => { if (alive) setUser(value); }).catch(() => { if (alive) setUser(null); }).finally(() => { if (alive) setAuthChecking(false); }); return () => { alive = false; }; }, []);
 
   useEffect(() => {
@@ -658,7 +664,7 @@ export default function App() {
 
     <div className="layout">
       <aside className="sidebar">
-        <nav className="side-links">{nav.map(({name,icon:Icon}) => <button key={name} className={page === name ? "side-link active" : "side-link"} onClick={() => setPage(name)}><Icon size={20}/>{t[name] || name}</button>)}</nav>
+        <nav className="side-links">{[...nav, ...(isAdmin ? [{ name: "Admin", icon: ShieldCheck }] : [])].map(({name,icon:Icon}) => <button key={name} className={page === name ? "side-link active" : "side-link"} onClick={() => setPage(name)}><Icon size={20}/>{t[name] || name}</button>)}</nav>
         {user && <div className="side-card"><div className="side-card-icon"><Users size={20}/></div><b>Community</b><p>Connect with people, share ideas and have conversations.</p><button className="text-button" onClick={() => setPage("Friends")}>View friends →</button></div>}
         <div className="side-footer">All In One · Connect better</div>
       </aside>
@@ -738,12 +744,29 @@ export default function App() {
         </section>}
 
         {!guestLock && page === "Notifications" && <section className="notifications-page"><div className="page-heading"><div><span className="eyebrow">YOUR ACTIVITY</span><h1>Notifications</h1><p>Friend requests, likes, comments and messages.</p></div></div>{notifications.length ? <div className="notification-list card">{notifications.map(item => <div key={item.$id} className={item.is_read ? "notification-item" : "notification-item unread"}><span className="notification-icon">{item.kind === "like" ? <Heart size={18}/> : item.kind === "comment" ? <MessageCircle size={18}/> : <Users size={18}/>}</span><span className="notification-copy"><b>{item.message}</b><small>{ago(item.created_at || item.$createdAt)}</small>{item.kind === "friend_request" && <span className="friend-request-actions"><button className="primary small" onClick={() => answerFriendRequest(item,true)}>Accept</button><button className="outline small" onClick={() => answerFriendRequest(item,false)}>Decline</button></span>}</span>{item.kind !== "friend_request" && <button className="outline small" onClick={() => { markNotificationRead(item.$id).catch(() => {}); setNotifications(old => old.map(n => n.$id === item.$id ? { ...n, is_read: true } : n)); if (item.kind === "group_invite" || item.kind === "group_join") setPage("Create Group"); else if (item.kind === "page_follow") setPage("Create Page"); else if (item.target_id) setPage("Home"); }}>View</button>}</div>)}</div> : <div className="empty card"><Bell size={32}/><b>No notifications yet</b><p>Friend requests, likes and comments will appear here.</p></div>}</section>}
+
+        {!guestLock && page === "Admin" && isAdmin && <section className="admin-dashboard">
+          <div className="page-heading"><div><span className="eyebrow">PRIVATE CONTROL PANEL</span><h1><ShieldCheck size={27}/> Admin Dashboard</h1><p>Live account and community records from Appwrite.</p></div><button className="outline small" onClick={loadAdminStats} disabled={adminLoading}><RefreshCw size={15}/> {adminLoading ? "Loading…" : "Refresh data"}</button></div>
+          {adminError && <div className="admin-error" role="alert">{adminError}</div>}
+          {adminLoading && !adminData ? <div className="card admin-loading">Loading verified statistics…</div> : adminData && <>
+            <div className="admin-welcome card"><div><b>Welcome, {adminData.admin?.name || user?.name || "Admin"}</b><span>{adminData.admin?.email || user?.email}</span></div><span className="admin-secure-label"><ShieldCheck size={16}/> Authorized admin</span></div>
+            <div className="admin-stat-grid">
+              <article className="admin-stat card"><span>Registered users</span><strong>{Number(adminData.stats?.registeredUsers || 0).toLocaleString()}</strong><small>Appwrite Auth accounts</small></article>
+              <article className="admin-stat card"><span>Profile records</span><strong>{Number(adminData.stats?.profileRecords || 0).toLocaleString()}</strong><small>Saved member profiles</small></article>
+              <article className="admin-stat card"><span>Total posts</span><strong>{Number(adminData.stats?.posts || 0).toLocaleString()}</strong><small>Community posts</small></article>
+            </div>
+            <div className="card admin-recent"><div className="admin-section-head"><h2>Recent signups</h2><span>Latest 8 accounts</span></div>
+              {adminData.stats?.recentSignups?.length ? <div className="admin-signup-list">{adminData.stats.recentSignups.map(item => <div className="admin-signup-row" key={item.id}><div className="admin-signup-avatar">{(item.name || "M").slice(0,1).toUpperCase()}</div><div className="admin-signup-info"><b>{item.name}</b><span>{item.email}</span><small>{item.createdAt ? new Date(item.createdAt).toLocaleString() : "Date unavailable"}</small></div><span className={item.status === "Active" ? "admin-status active" : "admin-status"}>{item.status}</span></div>)}</div> : <p className="admin-empty">No signup records were returned.</p>}
+            </div>
+            <div className="admin-notes card"><b>Metrics not enabled yet</b><p>Online users and visitor totals are not shown as numbers because presence and anonymous visitor tracking have not been configured.</p></div>
+          </>}
+        </section>}
       </main>
 
       <aside className="rightbar"><div className="right-card"><span className="eyebrow">ALL IN ONE</span><h3>Connect. Share. Make friends.</h3><p>A place to connect and share with your community.</p><div className="mini-stat"><span><Users size={16}/> Community first</span><Check size={18}/></div></div><div className="right-note">Be respectful and keep your account safe.</div></aside>
     </div>
 
-    <nav className="mobile-nav">{nav.map(({name,icon:Icon}) => <button key={name} className={page === name ? "mobile-link active" : "mobile-link"} onClick={() => { setPage(name); if(name !== "Chat") setChatMobileOpen(false); }}><span className="mobile-icon-wrap"><Icon size={21}/>{name === "Chat" && unreadMessages > 0 && <i className="nav-unread-badge">{unreadMessages > 99 ? "99+" : unreadMessages}</i>}</span><span>{name}</span></button>)}</nav>
+    <nav className="mobile-nav">{[...nav, ...(isAdmin ? [{ name: "Admin", icon: ShieldCheck }] : [])].map(({name,icon:Icon}) => <button key={name} className={page === name ? "mobile-link active" : "mobile-link"} onClick={() => { setPage(name); if(name !== "Chat") setChatMobileOpen(false); }}><span className="mobile-icon-wrap"><Icon size={21}/>{name === "Chat" && unreadMessages > 0 && <i className="nav-unread-badge">{unreadMessages > 99 ? "99+" : unreadMessages}</i>}</span><span>{name}</span></button>)}</nav>
 
     {menuOpen && <div className="menu-backdrop" onClick={() => setMenuOpen(false)}><section className="quick-menu" onClick={e => e.stopPropagation()}><div className="quick-menu-head"><b>{t.options}</b><button className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={18}/></button></div><label className="language-choice">Language<select value={language} onChange={e => { setLanguage(e.target.value); try { localStorage.setItem("allinone-language", e.target.value); } catch {} }}><option>English</option><option>Hausa</option><option>Yoruba</option></select></label><button onClick={() => { setMenuOpen(false); if(user) setPage("Create Group"); else openAuth("login"); }}><Users size={19}/> {t.groups}</button><button onClick={() => { setMenuOpen(false); if(user) setPage("Create Page"); else openAuth("login"); }}><Plus size={19}/> {t.pages}</button><button onClick={() => { setMenuOpen(false); if(user) setPage("Change Password"); else openAuth("login"); }}><Edit3 size={19}/> {t.password}</button>{user && <button className="menu-logout" onClick={() => { setMenuOpen(false); logout(); }}>{t.logout}</button>}</section></div>}
     {!guestLock && page === "Change Password" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">ACCOUNT SECURITY</span><h1>Change Password</h1><p>Update your password to keep your account secure.</p></div></div><form className="settings-form" onSubmit={changePassword}><label>Current password<input type="password" autoComplete="current-password" required value={passwordForm.oldPassword} onChange={e => setPasswordForm(v => ({...v,oldPassword:e.target.value}))}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={passwordForm.newPassword} onChange={e => setPasswordForm(v => ({...v,newPassword:e.target.value}))}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={passwordForm.confirmPassword} onChange={e => setPasswordForm(v => ({...v,confirmPassword:e.target.value}))}/></label><button className="primary" disabled={busy}>{busy ? "Saving…" : "Update password"}</button></form></section>}
