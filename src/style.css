@@ -682,3 +682,18 @@ html,body,#root{min-height:100%;margin:0}
 @keyframes chatSpin{to{transform:rotate(360deg)}}
 .chat-person:has(.chat-unread-badge) .chat-person-copy b{font-weight:850;color:#1c1e21}
 @media(max-width:700px){.friends-tabs{margin:8px 12px 12px}.friends-tabs button{flex:1;justify-content:center;padding:0 8px;font-size:14px}.chat-person-meta{min-width:35px}}
+
+.post-author-link{display:flex;align-items:center;gap:10px;min-width:0;flex:1;padding:0;border:0;background:transparent;text-align:left;color:inherit;cursor:pointer}
+.post-author-link .post-author{display:grid;gap:3px;min-width:0}
+.post-author-link .post-author b{display:block}
+.post-author-link .post-author small{font-size:12px;color:#65676b;font-weight:400}
+.post-author-link:focus-visible{outline:2px solid #0866ff;outline-offset:3px;border-radius:9px}
+.mobile-icon-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center}
+.mobile-link{position:relative}
+.nav-unread-badge{position:absolute;top:-7px;right:-12px;min-width:18px;height:18px;padding:0 5px;border-radius:12px;background:#e41e3f;color:#fff;font-size:10px;font-style:normal;font-weight:800;display:grid;place-items:center;border:2px solid #fff}
+.chat-person-meta{display:flex!important;align-items:flex-end;flex-direction:column;gap:4px;flex:0 0 auto!important}
+.chat-unread-badge{min-width:19px;height:19px;padding:0 5px;border-radius:12px;background:#0866ff;color:#fff;font-size:10px;font-style:normal;font-weight:800;display:grid;place-items:center}
+.member-profile-page .profile-summary>.avatar{margin-top:-43px;position:relative}
+.member-profile-page .profile-summary{padding:0 18px 18px}
+.member-profile-page .profile-summary h1{margin-top:9px}
+@media(max-width:700px){.topbar{padding-top:env(safe-area-inset-top);height:calc(56px + env(safe-area-inset-top));min-height:56px}.post-author-link{gap:8px}.post-author-link .post-author small{font-size:11px}}
