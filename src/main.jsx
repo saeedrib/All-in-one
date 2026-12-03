@@ -1,1 +1,16 @@
-import React from "react";\nimport { createRoot } from "react-dom/client";\nimport { Capacitor } from "@capacitor/core";\nimport { StatusBar, Style } from "@capacitor/status-bar";\nimport App from "./App.jsx";\nimport "./style.css";\n\nif (Capacitor.isNativePlatform()) {\n  StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});\n  StatusBar.setStyle({ style: Style.Light }).catch(() => {});\n  StatusBar.setBackgroundColor({ color: "#ffffff" }).catch(() => {});\n}\n\ncreateRoot(document.getElementById("root")).render(<React.StrictMode><App /></React.StrictMode>);\n\nif ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));\n
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { Capacitor } from "@capacitor/core";
+import { StatusBar, Style } from "@capacitor/status-bar";
+import App from "./App.jsx";
+import "./style.css";
+
+if (Capacitor.isNativePlatform()) {
+  StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
+  StatusBar.setStyle({ style: Style.Light }).catch(() => {});
+  StatusBar.setBackgroundColor({ color: "#ffffff" }).catch(() => {});
+}
+
+createRoot(document.getElementById("root")).render(<React.StrictMode><App /></React.StrictMode>);
+
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
