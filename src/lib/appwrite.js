@@ -596,3 +596,5 @@ export async function listPageFollowersWithProfiles(pageId) {
   const byId = new Map((profiles.rows || []).map(profile => [profile.user_id, profile]));
   return rows.map(row => ({ ...row, ...(byId.get(row.user_id) || {}) }));
 }
+
+export async function loadAdminDashboard() { const sessionJwt = await account.createJWT(); const execution = await functions.createExecution({ functionId: "admin-secure", body: JSON.stringify({ userJwt: sessionJwt.jwt }), async: false, path: "/", method: "POST" }); let result = {}; try { result = JSON.parse(execution.responseBody || "{}"); } catch { throw new Error("Admin service returned an unreadable response."); } if (execution.responseStatusCode < 200 || execution.responseStatusCode >= 300 || !result.ok) throw new Error(result.error || "Unable to load admin dashboard."); return result; }
