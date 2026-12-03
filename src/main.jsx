@@ -11,6 +11,7 @@ async function startApp() {
       await StatusBar.setOverlaysWebView({ overlay: false });
       await StatusBar.setBackgroundColor({ color: "#ffffff" });
       await StatusBar.setStyle({ style: Style.Dark });
+      await StatusBar.show();
     } catch (error) {
       console.warn("Status bar setup failed:", error);
     }
