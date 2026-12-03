@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Heart, ThumbsUp, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check, Menu } from "lucide-react";
 import { ID } from "appwrite";
 import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, sendFriendRequest, respondToFriendRequest, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role, inviteToGroup, listMyGroupInvites, respondToGroupInvite, listPageFollowersWithProfiles, setPostReaction, countReactionTypesForPosts, countCommentsForPosts, recordPostShare } from "./lib/appwrite";
@@ -110,16 +110,13 @@ export default function App() {
       return () => { alive = false; };
     }
     setFeedLoading(true);
+    // Load the profile and feed first so a slow secondary request cannot hold up the screen.
     Promise.all([
       ensureProfile(user),
       loadFeed(),
       listMyLikes(user.$id),
-      listMyFollows(user.$id),
-      listPeople(user.$id),
-      listConversations(user.$id),
-      listFollowers(user.$id),
-      listNotifications(user.$id)
-    ]).then(([p, posts, likes, follows, members, chats, followerRows, noticeRows]) => {
+      listMyFollows(user.$id)
+    ]).then(([p, posts, likes, follows]) => {
       if (!alive) return;
       setProfile(p);
       setProfileName(p.display_name || user.name || "");
@@ -129,14 +126,31 @@ export default function App() {
       setLiked(likes.map(x => x.post_id));
       setMyReactions(Object.fromEntries(likes.map(x => [x.post_id, x.reaction || "Like"])));
       setFollowing(follows.map(x => x.following_id));
-      setFollowers(followerRows.map(x => x.follower_id));
-      setNotifications(noticeRows);
-      setPeople(members);
-      setConversations(chats);
+      setShareCounts(Object.fromEntries(posts.map(post => [post.$id, Number(post.share_count || 0)])));
+      setFeedLoading(false);
+
       const postIds = posts.map(post => post.$id);
-      Promise.all([countLikesForPosts(postIds), countReactionTypesForPosts(postIds), countCommentsForPosts(postIds)]).then(([likes, reactions, comments]) => { if (alive) { setLikeCounts(likes); setReactionCounts(reactions); setCommentCounts(comments); setShareCounts(Object.fromEntries(posts.map(post => [post.$id, Number(post.share_count || 0)]))); } }).catch(() => {});
-    }).catch(err => { if (alive) setNotice(err.message || "Could not load account data."); })
-      .finally(() => { if (alive) setFeedLoading(false); });
+      Promise.all([countLikesForPosts(postIds), countReactionTypesForPosts(postIds), countCommentsForPosts(postIds)])
+        .then(([likeRows, reactions, comments]) => {
+          if (alive) { setLikeCounts(likeRows); setReactionCounts(reactions); setCommentCounts(comments); }
+        }).catch(() => {});
+
+      // Load secondary sections independently after the first screen is ready.
+      Promise.allSettled([
+        listPeople(user.$id),
+        listConversations(user.$id),
+        listFollowers(user.$id),
+        listNotifications(user.$id)
+      ]).then(results => {
+        if (!alive) return;
+        if (results[0].status === "fulfilled") setPeople(results[0].value);
+        if (results[1].status === "fulfilled") setConversations(results[1].value);
+        if (results[2].status === "fulfilled") setFollowers(results[2].value.map(x => x.follower_id));
+        if (results[3].status === "fulfilled") setNotifications(results[3].value);
+      });
+    }).catch(err => {
+      if (alive) setNotice(err.message || "Could not load account data.");
+    }).finally(() => { if (alive) setFeedLoading(false); });
     return () => { alive = false; };
   }, [user]);
 
@@ -161,7 +175,7 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     const refreshNotifications = async () => { try { setNotifications(await listNotifications(user.$id)); } catch {} };
-    const timer = setInterval(refreshNotifications, 5000);
+    const timer = setInterval(() => { if (document.visibilityState === "visible") refreshNotifications(); }, 15000);
     return () => clearInterval(timer);
   }, [user]);
 
@@ -170,7 +184,7 @@ export default function App() {
     let active = true;
     const refreshInbox = async () => { try { const rows = await listConversations(user.$id); if (active) setConversations(rows); } catch {} };
     refreshInbox();
-    const timer = setInterval(refreshInbox, 5000);
+    const timer = setInterval(() => { if (document.visibilityState === "visible") refreshInbox(); }, 15000);
     const onVisible = () => { if (document.visibilityState === "visible") refreshInbox(); };
     window.addEventListener("focus", refreshInbox);
     document.addEventListener("visibilitychange", onVisible);
@@ -812,14 +826,31 @@ function PersonCard({ person, following, mutual = false, onFollow, onChat }) {
 
 function PostCard({ post, user, profile, liked, reaction, likeCount, reactionCounts, commentCount, shareCount, onReact, onComment, onShare, openComments, comments, draft, setDraft, submitComment, onEditPost, onDeletePost, onEditComment, onDeleteComment, onOpenPhoto, onOpenProfile }) {
   const mine = post.user_id === user?.$id;
+  const videoRef = useRef(null);
   const [showReactions, setShowReactions] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const pauseVideo = () => { if (document.visibilityState !== "visible" && !video.paused) video.pause(); };
+    const observer = "IntersectionObserver" in window ? new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || entry.intersectionRatio < 0.35) video.pause();
+    }, { threshold: [0, 0.35] }) : null;
+    observer?.observe(video);
+    document.addEventListener("visibilitychange", pauseVideo);
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", pauseVideo);
+      video.pause();
+    };
+  }, [post.media_url]);
   const currentReaction = reaction || (liked.includes(post.$id) ? "Like" : null);
   return <article className="post card">
     <div className="post-head"><button type="button" className="post-author-link" onClick={() => onOpenProfile?.({ user_id: post.user_id, display_name: post.author || (mine ? profile?.display_name : "Member"), avatar_url: post.author_avatar || (mine ? profile?.avatar_url : ""), ...(mine ? profile : {}) })} aria-label={`Open ${post.author || "member"} profile`}><Avatar name={post.author || (mine ? profile?.display_name : "Member")} url={post.author_avatar || (mine ? profile?.avatar_url : "")}/><span className="post-author"><b>{post.author || (mine ? profile?.display_name : "All In One Member")}</b><small>{ago(post.created_at || post.$createdAt)} · <span className="public-dot">●</span> Members</small></span></button>
       {mine && <div className="post-menu"><button className="icon-button muted" aria-label="Post options" onClick={e => e.currentTarget.nextSibling.classList.toggle("show")}><MoreHorizontal size={20}/></button><div className="post-menu-pop"><button onClick={() => onEditPost(post)}><Edit3 size={15}/> Edit post</button><button onClick={() => onDeletePost(post)}><Trash2 size={15}/> Delete post</button></div></div>}
     </div>
     {post.content && <p className="post-copy">{post.content}</p>}
-    {post.media_url && (post.media_type === "video" ? <video className="post-media post-video" src={post.media_url} controls playsInline preload="metadata" controlsList="nodownload" aria-label="Post video"/> : <img className="post-media" loading="lazy" decoding="async" src={post.media_url} alt="Post attachment" role="button" tabIndex={0} onClick={() => onOpenPhoto(post.media_url)} onDoubleClick={() => onReact(post.$id, "Like")} onKeyDown={e => { if(e.key === "Enter" || e.key === " ") onOpenPhoto(post.media_url); }}/>)}
+    {post.media_url && (post.media_type === "video" ? <video ref={videoRef} className="post-media post-video" src={post.media_url} controls playsInline preload="none" controlsList="nodownload" aria-label="Post video"/> : <img className="post-media" loading="lazy" decoding="async" src={post.media_url} alt="Post attachment" role="button" tabIndex={0} onClick={() => onOpenPhoto(post.media_url)} onDoubleClick={() => onReact(post.$id, "Like")} onKeyDown={e => { if(e.key === "Enter" || e.key === " ") onOpenPhoto(post.media_url); }}/>)}
     <div className="post-stats post-counts" aria-label="Post activity counts">
       <span className="post-count"><ThumbsUp size={15} aria-hidden="true"/><b>Like</b><strong>{Number(likeCount) || 0}</strong></span>
       <button type="button" className="post-count post-count-comments" onClick={() => onComment(post.$id)}><MessageCircle size={15} aria-hidden="true"/><b>Comment</b><strong>{Number(commentCount) || 0}</strong></button>
