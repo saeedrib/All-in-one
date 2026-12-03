@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.1",
-  "minSupportedVersion": "1.0.0",
+  "latestVersion": "1.0.2",
+  "minSupportedVersion": "1.0.2",
   "downloadUrl": "https://github.com/saeedrib/All-in-one/releases/latest/download/AllInOne.apk",
-  "releaseNotes": "Improved chat inbox, unread message indicators, friends list, and performance."
+  "releaseNotes": "Fixed Android status bar visibility, faster chat refresh and unread badges, and tappable member profiles."
 }
