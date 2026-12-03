@@ -661,3 +661,24 @@ html,body,#root{min-height:100%;margin:0}
   .message-form .primary{width:44px;min-width:44px;height:44px}
   .chat-empty{min-height:0}
 }
+
+
+/* Facebook-style friends tabs, inbox previews and unread indicators */
+.friends-tabs{display:flex;gap:8px;margin:14px 0 12px;border-bottom:1px solid #e4e6eb}
+.friends-tabs button{position:relative;display:flex;align-items:center;gap:8px;min-height:46px;padding:0 16px;border:0;border-bottom:3px solid transparent;background:transparent;color:#65676b;font:inherit;font-weight:750;cursor:pointer}
+.friends-tabs button.active{color:#0866ff;border-bottom-color:#0866ff}
+.friends-tabs button span{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:20px;background:#e7f3ff;color:#0866ff;font-size:12px}
+.chat-person-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px;text-align:left}
+.chat-person-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#65676b}
+.chat-person-meta{display:flex;align-items:flex-end;flex-direction:column;gap:5px;flex:none}
+.chat-person-meta>small{font-size:11px;color:#8a8d91}
+.chat-unread-badge,.nav-unread-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:20px;background:#0866ff;color:#fff;font-size:11px;font-style:normal;font-weight:800}
+.nav-unread-badge{position:absolute;top:2px;right:calc(50% - 23px);min-width:17px;height:17px;padding:0 4px;font-size:10px}
+.chat-inbox-empty{display:flex;flex-direction:column;align-items:center;gap:9px;padding:34px 18px;color:#65676b;text-align:center}
+.chat-inbox-empty b{color:#1c1e21;font-size:15px}
+.chat-inbox-empty span{max-width:250px;font-size:13px;line-height:1.5}
+.chat-loading{display:flex;align-items:center;justify-content:center;gap:10px;min-height:100%;color:#65676b;font-size:14px}
+.chat-spinner{width:19px;height:19px;border:2px solid #dbeafe;border-top-color:#0866ff;border-radius:50%;animation:chatSpin .7s linear infinite}
+@keyframes chatSpin{to{transform:rotate(360deg)}}
+.chat-person:has(.chat-unread-badge) .chat-person-copy b{font-weight:850;color:#1c1e21}
+@media(max-width:700px){.friends-tabs{margin:8px 12px 12px}.friends-tabs button{flex:1;justify-content:center;padding:0 8px;font-size:14px}.chat-person-meta{min-width:35px}}
