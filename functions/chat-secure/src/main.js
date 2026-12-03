@@ -162,7 +162,25 @@ export default async ({ req, error }) => {
       const conversations = (rows.rows || [])
         .filter(row => row.user_one === user.$id || row.user_two === user.$id)
         .sort((a, b) => new Date(b.updated_at || b.$updatedAt) - new Date(a.updated_at || a.$updatedAt));
-      return response({ ok: true, conversations });
+      // Count unread messages for this signed-in member in one query, then
+      // attach a badge count to each inbox row (no per-conversation requests).
+      const unreadRows = await listRows('messages', [
+        equal('recipient_id', user.$id),
+        equal('is_read', false),
+        limit(500)
+      ], serverAuth());
+      const unreadByConversation = new Map();
+      for (const message of unreadRows.rows || []) {
+        unreadByConversation.set(
+          message.conversation_id,
+          (unreadByConversation.get(message.conversation_id) || 0) + 1
+        );
+      }
+      const withUnread = conversations.map(conversation => ({
+        ...conversation,
+        unread_count: unreadByConversation.get(conversation.$id) || 0
+      }));
+      return response({ ok: true, conversations: withUnread });
     }
 
     if (action === 'sendMessage') {
