@@ -186,7 +186,6 @@ export default function App() {
     let alive = true;
     const refresh = async () => {
       try {
-        if (alive) setChatMessagesLoading(true);
         const rows = await listMessages(activeConversation.$id);
         if (alive) {
           setMessages(rows);
@@ -424,6 +423,7 @@ export default function App() {
         const person = people.find(row => row.user_id === item.actor_id) || { user_id: item.actor_id, display_name: "Friend" };
         const conversation = await getOrCreateConversation(user, item.actor_id);
         setMessages([]);
+        setChatMessagesLoading(true);
         setChatTarget(person);
         setActiveConversation(conversation);
         setConversations(await listConversations(user.$id));
