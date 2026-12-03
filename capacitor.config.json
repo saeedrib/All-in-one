@@ -3,6 +3,8 @@
   "appName": "All In One",
   "webDir": "dist",
   "server": {
+    "url": "https://all-in-one-ashen-pi.vercel.app",
+    "cleartext": false,
     "androidScheme": "https"
   },
   "plugins": {
