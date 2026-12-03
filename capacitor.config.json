@@ -1,0 +1,8 @@
+{
+  "appId": "com.allinone.social",
+  "appName": "All In One",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
