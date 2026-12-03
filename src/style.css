@@ -172,7 +172,7 @@
  .post-action{font-size:12px;gap:6px}
  .post-action svg{width:19px;height:19px}
  .post-stats{font-size:11px}
- .mobile-nav{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));position:fixed;z-index:25;bottom:0;left:0;right:0;height:calc(64px + env(safe-area-inset-bottom));padding:5px 3px env(safe-area-inset-bottom);background:#fff;border-top:1px solid #e4e6eb;box-shadow:0 -2px 8px #00000008}
+ .mobile-nav{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;z-index:25;bottom:0;left:0;right:0;height:calc(64px + env(safe-area-inset-bottom));padding:5px 3px env(safe-area-inset-bottom);background:#fff;border-top:1px solid #e4e6eb;box-shadow:0 -2px 8px #00000008}
  .mobile-link{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;background:transparent;color:#65676b;font-size:9px;font-weight:700;min-width:0;padding:2px 0}
  .mobile-link.active{color:#0866ff}
  .mobile-link.active:before{content:"";position:absolute;top:0;width:14%;height:3px;border-radius:0 0 4px 4px;background:#0866ff}
