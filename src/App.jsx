@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Heart, ThumbsUp, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check } from "lucide-react";
 import { ID } from "appwrite";
-import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role, inviteToGroup, listMyGroupInvites, respondToGroupInvite, listPageFollowersWithProfiles, setPostReaction, countReactionTypesForPosts, countCommentsForPosts, recordPostShare } from "./lib/appwrite";
+import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, sendFriendRequest, respondToFriendRequest, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role, inviteToGroup, listMyGroupInvites, respondToGroupInvite, listPageFollowersWithProfiles, setPostReaction, countReactionTypesForPosts, countCommentsForPosts, recordPostShare } from "./lib/appwrite";
 
 function Avatar({ name = "Member", url, size = "" }) {
   const initial = (name || "M").trim().slice(0, 1).toUpperCase();
@@ -370,11 +370,35 @@ export default function App() {
       setNotice("Please sign in and choose another member.");
       return;
     }
+    if (friendPeople.some(person => person.user_id === targetId) || following.includes(targetId)) return;
     try {
-      const yes = await toggleFollow(user, targetId);
-      setFollowing(old => yes ? [...old, targetId] : old.filter(id => id !== targetId));
-      if (yes) createNotification(targetId, user.$id, "follow", (profile?.display_name || user.name || "Someone") + " started following you.", "").catch(() => {});
-    } catch (err) { setNotice("Could not update follow status."); }
+      await sendFriendRequest(user, targetId, profile?.display_name || user.name || "Someone");
+      setFollowing(old => old.includes(targetId) ? old : [...old, targetId]);
+      setNotice("Friend request sent.");
+      setNotifications(await listNotifications(user.$id));
+    } catch (err) { setNotice(err.message || "Could not send friend request."); }
+  }
+  async function answerFriendRequest(item, accept) {
+    try {
+      await respondToFriendRequest(user, item, accept);
+      setNotifications(await listNotifications(user.$id));
+      const [mine, theirs] = await Promise.all([listMyFollows(user.$id), listFollowers(user.$id)]);
+      setFollowing(mine.map(row => row.following_id));
+      setFollowers(theirs.map(row => row.follower_id));
+      if (accept) {
+        const person = people.find(row => row.user_id === item.actor_id) || { user_id: item.actor_id, display_name: "Friend" };
+        const conversation = await getOrCreateConversation(user, item.actor_id);
+        setMessages([]);
+        setChatTarget(person);
+        setActiveConversation(conversation);
+        setConversations(await listConversations(user.$id));
+        setChatMobileOpen(true);
+        setPage("Chat");
+        setNotice("Friend request accepted. Your private chat is ready.");
+      } else {
+        setNotice("Friend request declined.");
+      }
+    } catch (err) { setNotice(err.message || "Could not respond to friend request."); }
   }
   async function saveProfile(e) {
     e.preventDefault();
@@ -616,7 +640,7 @@ export default function App() {
           </div>
         </section>}
 
-        {!guestLock && page === "Notifications" && <section className="notifications-page"><div className="page-heading"><div><span className="eyebrow">YOUR ACTIVITY</span><h1>Notifications</h1><p>Updates about your activity.</p></div></div>{notifications.length ? <div className="notification-list card">{notifications.map(item => <button key={item.$id} className={item.is_read ? "notification-item" : "notification-item unread"} onClick={() => { markNotificationRead(item.$id).catch(() => {}); setNotifications(old => old.map(n => n.$id === item.$id ? { ...n, is_read: true } : n)); if (item.kind === "group_invite" || item.kind === "group_join") setPage("Create Group"); else if (item.kind === "page_follow") setPage("Create Page"); else if (item.kind === "follow") setPage("Friends"); else if (item.target_id) setPage("Home"); }}><span className="notification-icon">{item.kind === "like" ? <Heart size={18}/> : item.kind === "comment" ? <MessageCircle size={18}/> : <Users size={18}/>}</span><span><b>{item.message}</b><small>{ago(item.created_at || item.$createdAt)}</small></span></button>)}</div> : <div className="empty card"><Bell size={32}/><b>No notifications yet</b><p>Likes, comments and new followers will appear here.</p></div>}</section>}
+        {!guestLock && page === "Notifications" && <section className="notifications-page"><div className="page-heading"><div><span className="eyebrow">YOUR ACTIVITY</span><h1>Notifications</h1><p>Friend requests, likes, comments and messages.</p></div></div>{notifications.length ? <div className="notification-list card">{notifications.map(item => <div key={item.$id} className={item.is_read ? "notification-item" : "notification-item unread"}><span className="notification-icon">{item.kind === "like" ? <Heart size={18}/> : item.kind === "comment" ? <MessageCircle size={18}/> : <Users size={18}/>}</span><span className="notification-copy"><b>{item.message}</b><small>{ago(item.created_at || item.$createdAt)}</small>{item.kind === "friend_request" && <span className="friend-request-actions"><button className="primary small" onClick={() => answerFriendRequest(item,true)}>Accept</button><button className="outline small" onClick={() => answerFriendRequest(item,false)}>Decline</button></span>}</span>{item.kind !== "friend_request" && <button className="outline small" onClick={() => { markNotificationRead(item.$id).catch(() => {}); setNotifications(old => old.map(n => n.$id === item.$id ? { ...n, is_read: true } : n)); if (item.kind === "group_invite" || item.kind === "group_join") setPage("Create Group"); else if (item.kind === "page_follow") setPage("Create Page"); else if (item.target_id) setPage("Home"); }}>View</button>}</div>)}</div> : <div className="empty card"><Bell size={32}/><b>No notifications yet</b><p>Friend requests, likes and comments will appear here.</p></div>}</section>}
       </main>
 
       <aside className="rightbar"><div className="right-card"><span className="eyebrow">ALL IN ONE</span><h3>Connect. Share. Make friends.</h3><p>A place to connect and share with your community.</p><div className="mini-stat"><span><Users size={16}/> Community first</span><Check size={18}/></div></div><div className="right-note">Be respectful and keep your account safe.</div></aside>
@@ -697,7 +721,8 @@ export default function App() {
 }
 
 function PersonCard({ person, following, mutual = false, onFollow, onChat }) {
-  return <article className="person-card card"><Avatar name={person.display_name || "Member"} url={person.avatar_url}/><div className="person-info"><b>{person.display_name || "Member"}</b><span>{mutual ? "Friends · Chat available" : following ? "Following · Follow back to chat" : "All In One member"}</span></div><button className={following ? "outline follow-btn following" : "primary small follow-btn"} onClick={onFollow}>{following ? "Following" : "Follow"}</button><button className="icon-button chat-icon" onClick={onChat} aria-label={mutual ? "Chat" : "Chat available after mutual follow"} disabled={!mutual} title={mutual ? "Start chat" : "Follow each other to chat"}><MessageCircle size={18}/></button></article>;
+  const label = mutual ? "Friends" : following ? "Request sent" : "Add Friend";
+  return <article className="person-card card"><Avatar name={person.display_name || "Member"} url={person.avatar_url}/><div className="person-info"><b>{person.display_name || "Member"}</b><span>{mutual ? "Friends · Private chat available" : following ? "Waiting for response" : "People you may know"}</span></div><button className={following || mutual ? "outline follow-btn following" : "primary small follow-btn"} onClick={onFollow} disabled={following || mutual}>{label}</button><button className="icon-button chat-icon" onClick={onChat} aria-label={mutual ? "Chat" : "Chat available after acceptance"} disabled={!mutual} title={mutual ? "Start chat" : "Accept friend request first"}><MessageCircle size={18}/></button></article>;
 }
 
 function PostCard({ post, user, profile, liked, reaction, likeCount, reactionCounts, commentCount, shareCount, onReact, onComment, onShare, openComments, comments, draft, setDraft, submitComment, onEditPost, onDeletePost, onEditComment, onDeleteComment, onOpenPhoto }) {
