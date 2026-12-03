@@ -43,6 +43,8 @@ export default function App() {
   const [confirmAction, setConfirmAction] = useState(null);
   const t = uiText[language] || uiText.English;
   const [chatMobileOpen, setChatMobileOpen] = useState(false);
+  const [friendsTab, setFriendsTab] = useState("friends");
+  const [chatMessagesLoading, setChatMessagesLoading] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ oldPassword: "", newPassword: "", confirmPassword: "" });
   const [authMode, setAuthMode] = useState("login");
   const [authOpen, setAuthOpen] = useState(false);
@@ -184,12 +186,19 @@ export default function App() {
     let alive = true;
     const refresh = async () => {
       try {
+        if (alive) setChatMessagesLoading(true);
         const rows = await listMessages(activeConversation.$id);
         if (alive) {
           setMessages(rows);
-          rows.filter(m => m.recipient_id === user.$id && !m.is_read).forEach(m => markMessageRead(m.$id).catch(() => {}));
+          const unread = rows.filter(m => m.recipient_id === user.$id && !m.is_read);
+          if (unread.length) {
+            await Promise.all(unread.map(m => markMessageRead(m.$id).catch(() => null)));
+            const refreshed = await listConversations(user.$id).catch(() => null);
+            if (alive && refreshed) setConversations(refreshed);
+          }
         }
-      } catch (err) { if (alive) setNotice("Could not load messages."); }
+      } catch (err) { if (alive) setNotice("Could not load messages. Check your connection."); }
+      finally { if (alive) setChatMessagesLoading(false); }
     };
     refresh();
     const poll = setInterval(refresh, 12000);
@@ -202,6 +211,10 @@ export default function App() {
   const friendPeople = useMemo(() => people.filter(p => following.includes(p.user_id) && followers.includes(p.user_id)), [people, following, followers]);
   const chatEligiblePeople = friendPeople;
   const unreadNotifications = notifications.filter(item => !item.is_read).length;
+  const unreadMessages = conversations.reduce((total, conversation) => total + Number(conversation.unread_count || 0), 0);
+  const visibleFriends = friendsTab === "friends"
+    ? friendPeople.filter(person => (person.display_name || "").toLowerCase().includes(search.toLowerCase()))
+    : people.filter(person => !friendPeople.some(friend => friend.user_id === person.user_id) && !following.includes(person.user_id) && (person.display_name || "").toLowerCase().includes(search.toLowerCase()));
 
   async function refreshFeed() {
     if (!user || feedRefreshing) return;
@@ -261,7 +274,7 @@ export default function App() {
       setUser(signedIn); setAuthOpen(false); setPassword(""); setPage("Home");
     } catch (err) {
       const message = err?.message || "Could not sign in. Please try again.";
-      setAuthError(/failed to fetch|network|fetch/i.test(message) ? "Ba a iya haɗuwa da Appwrite ba. Duba internet ɗinka sannan ka sake gwadawa." : message);
+      setAuthError(/failed to fetch|network|fetch/i.test(message) ? "Could not connect. Check your internet connection and try again." : message);
     }
     finally { setBusy(false); }
   }
@@ -539,10 +552,11 @@ export default function App() {
     if (!friendPeople.some(friend => friend.user_id === person.user_id)) { setNotice("You can send a private message after the friend request is accepted."); return; }
     try {
       setMessages([]);
+      setChatMessagesLoading(true);
       const conv = await getOrCreateConversation(user, person.user_id);
       setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); setPage("Chat");
       setConversations(await listConversations(user.$id));
-    } catch (err) { setNotice(err.message || "Could not open chat. Check chat permissions."); }
+    } catch (err) { setChatMessagesLoading(false); setNotice(err.message || "Could not open chat. Check chat permissions."); }
   }
   async function sendChat(e) {
     e.preventDefault();
@@ -622,9 +636,13 @@ export default function App() {
         </section>}
 
         {!guestLock && page === "Friends" && <section className="friends-page">
-          <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Friends</h1><p>Everyone who joins All In One appears here. Follow each other to unlock chat.</p></div></div>
-          <div className="explore-search"><Search size={19}/><input aria-label="Search friends" placeholder="Search members…" value={search} onChange={e => setSearch(e.target.value)}/></div>
-          {searchedPeople.length ? <div className="people-grid">{searchedPeople.map(person => <PersonCard key={person.$id} person={person} following={following.includes(person.user_id)} mutual={friendPeople.some(friend => friend.user_id === person.user_id)} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={28}/><b>No members found</b><p>New accounts will appear here automatically.</p></div>}
+          <div className="page-heading"><div><span className="eyebrow">YOUR COMMUNITY</span><h1>Friends</h1><p>Manage your friends and discover new people.</p></div></div>
+          <div className="friends-tabs" role="tablist" aria-label="Friends sections">
+            <button role="tab" aria-selected={friendsTab === "friends"} className={friendsTab === "friends" ? "active" : ""} onClick={() => { setFriendsTab("friends"); setSearch(""); }}>Your friends <span>{friendPeople.length}</span></button>
+            <button role="tab" aria-selected={friendsTab === "find"} className={friendsTab === "find" ? "active" : ""} onClick={() => { setFriendsTab("find"); setSearch(""); }}>Find friends</button>
+          </div>
+          <div className="explore-search"><Search size={19}/><input aria-label={friendsTab === "friends" ? "Search your friends" : "Find people"} placeholder={friendsTab === "friends" ? "Search your friends…" : "Find people…"} value={search} onChange={e => setSearch(e.target.value)}/></div>
+          {visibleFriends.length ? <div className="people-grid">{visibleFriends.map(person => <PersonCard key={person.$id} person={person} following={following.includes(person.user_id)} mutual={friendPeople.some(friend => friend.user_id === person.user_id)} onFollow={() => followPerson(person.user_id)} onChat={() => startChat(person)}/>)}</div> : <div className="empty card"><Users size={28}/><b>{friendsTab === "friends" ? "No friends yet" : "No new people to show"}</b><p>{friendsTab === "friends" ? "When someone accepts your friend request, they will appear here." : "People who are already your friends are hidden from this list."}</p></div>}
         </section>}
 
         {!guestLock && page === "Create" && <section className="create-page">
@@ -651,16 +669,19 @@ export default function App() {
         </section>}
 
         {!guestLock && page === "Chat" && <section className="chat-page">
-          <div className="page-heading"><div><span className="eyebrow">PRIVATE MESSAGES</span><h1>Chat</h1><p>Direct messages between members.</p></div></div>
+          <div className="page-heading"><div><span className="eyebrow">PRIVATE MESSAGES</span><h1>Chat</h1><p>Your conversations, newest messages first.</p></div></div>
           <div className={chatMobileOpen && activeConversation ? "chat-layout card mobile-chat-open" : "chat-layout card"}>
             <div className="chat-list">
-              <div className="chat-list-title">Conversations</div>
-              {conversations.filter(conv => friendPeople.some(friend => friend.user_id === (conv.user_one === user.$id ? conv.user_two : conv.user_one))).map(conv => { const person = personForConversation(conv); return <button key={conv.$id} className={activeConversation?.$id === conv.$id ? "chat-person active" : "chat-person"} onClick={() => { setMessages([]); setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); }}><Avatar name={person.display_name} url={person.avatar_url}/><span><b>{person.display_name || "Member"}</b><small>{conv.last_message || "Start chatting"}</small></span></button>; })}
-              <div className="chat-list-title">Start a new chat</div>
-              {chatEligiblePeople.slice(0, 100).map(person => <button key={person.$id} className="chat-person" onClick={() => startChat(person)}><Avatar name={person.display_name}/><span><b>{person.display_name || "Member"}</b><small>Send a message</small></span><MessageCircle size={16}/></button>)}
+              <div className="chat-list-title">Messages</div>
+              {conversations.filter(conv => friendPeople.some(friend => friend.user_id === (conv.user_one === user.$id ? conv.user_two : conv.user_one))).map(conv => { const person = personForConversation(conv); return <button key={conv.$id} className={activeConversation?.$id === conv.$id ? "chat-person active" : "chat-person"} onClick={() => { setMessages([]); setChatMessagesLoading(true); setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); }}>
+                <Avatar name={person.display_name} url={person.avatar_url}/>
+                <span className="chat-person-copy"><b>{person.display_name || "Member"}</b><small>{conv.last_message || "Start chatting"}</small></span>
+                <span className="chat-person-meta">{conv.unread_count > 0 && <i className="chat-unread-badge">{conv.unread_count > 99 ? "99+" : conv.unread_count}</i>}<small>{conv.updated_at ? ago(conv.updated_at) : ""}</small></span>
+              </button>; })}
+              {!conversations.some(conv => friendPeople.some(friend => friend.user_id === (conv.user_one === user.$id ? conv.user_two : conv.user_one))) && <div className="chat-inbox-empty"><MessageSquare size={30}/><b>No conversations yet</b><span>Open a friend's profile and tap Message to start chatting.</span></div>}
             </div>
             <div className="chat-window">
-              {activeConversation && chatTarget ? <><div className="chat-window-head"><button className="chat-back" onClick={() => setChatMobileOpen(false)}><ArrowLeft size={19}/></button><Avatar name={chatTarget.display_name} url={chatTarget.avatar_url}/><b>{chatTarget.display_name || "Member"}</b></div><div className="message-list">{messages.map(m => <div key={m.$id} className={m.sender_id === user.$id ? "message-bubble mine" : "message-bubble"}><p>{m.content}</p><small>{ago(m.created_at || m.$createdAt)} {m.sender_id === user.$id && m.is_read ? "· Seen" : ""}</small></div>)}</div><form className="message-form" onSubmit={sendChat}><input aria-label="Write message" placeholder="Write a message…" value={messageDraft} onChange={e => setMessageDraft(e.target.value)}/><button className="primary" disabled={!messageDraft.trim()} aria-label="Send message"><Send size={18}/></button></form></> : <div className="chat-empty"><MessageSquare size={38}/><b>Select a person to start chatting</b><span>Your private messages will appear here.</span></div>}
+              {activeConversation && chatTarget ? <><div className="chat-window-head"><button className="chat-back" onClick={() => setChatMobileOpen(false)}><ArrowLeft size={19}/></button><Avatar name={chatTarget.display_name} url={chatTarget.avatar_url}/><b>{chatTarget.display_name || "Member"}</b></div><div className="message-list">{chatMessagesLoading ? <div className="chat-loading"><span className="chat-spinner"/>Loading messages…</div> : messages.map(m => <div key={m.$id} className={m.sender_id === user.$id ? "message-bubble mine" : "message-bubble"}><p>{m.content}</p><small>{ago(m.created_at || m.$createdAt)} {m.sender_id === user.$id && m.is_read ? "· Seen" : ""}</small></div>)}</div><form className="message-form" onSubmit={sendChat}><input aria-label="Write message" placeholder="Write a message…" value={messageDraft} onChange={e => setMessageDraft(e.target.value)}/><button className="primary" disabled={!messageDraft.trim()} aria-label="Send message"><Send size={18}/></button></form></> : <div className="chat-empty"><MessageSquare size={38}/><b>Select a conversation</b><span>Your private messages will appear here.</span></div>}
             </div>
           </div>
         </section>}
@@ -671,7 +692,7 @@ export default function App() {
       <aside className="rightbar"><div className="right-card"><span className="eyebrow">ALL IN ONE</span><h3>Connect. Share. Make friends.</h3><p>A place to connect and share with your community.</p><div className="mini-stat"><span><Users size={16}/> Community first</span><Check size={18}/></div></div><div className="right-note">Be respectful and keep your account safe.</div></aside>
     </div>
 
-    <nav className="mobile-nav">{nav.map(({name,icon:Icon}) => <button key={name} className={page === name ? "mobile-link active" : "mobile-link"} onClick={() => { setPage(name); if(name !== "Chat") setChatMobileOpen(false); }}><Icon size={21}/><span>{name}</span></button>)}</nav>
+    <nav className="mobile-nav">{nav.map(({name,icon:Icon}) => <button key={name} className={page === name ? "mobile-link active" : "mobile-link"} onClick={() => { setPage(name); if(name !== "Chat") setChatMobileOpen(false); }}><Icon size={21}/><span>{name}</span>{name === "Chat" && unreadMessages > 0 && <i className="nav-unread-badge">{unreadMessages > 99 ? "99+" : unreadMessages}</i>}</button>)}</nav>
 
     {menuOpen && <div className="menu-backdrop" onClick={() => setMenuOpen(false)}><section className="quick-menu" onClick={e => e.stopPropagation()}><div className="quick-menu-head"><b>{t.options}</b><button className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={18}/></button></div><label className="language-choice">Language<select value={language} onChange={e => { setLanguage(e.target.value); try { localStorage.setItem("allinone-language", e.target.value); } catch {} }}><option>English</option><option>Hausa</option><option>Yoruba</option></select></label><button onClick={() => { setMenuOpen(false); if(user) setPage("Create Group"); else openAuth("login"); }}><Users size={19}/> {t.groups}</button><button onClick={() => { setMenuOpen(false); if(user) setPage("Create Page"); else openAuth("login"); }}><Plus size={19}/> {t.pages}</button><button onClick={() => { setMenuOpen(false); if(user) setPage("Change Password"); else openAuth("login"); }}><Edit3 size={19}/> {t.password}</button>{user && <button className="menu-logout" onClick={() => { setMenuOpen(false); logout(); }}>{t.logout}</button>}</section></div>}
     {!guestLock && page === "Change Password" && <section className="settings-page card"><div className="page-heading"><div><span className="eyebrow">ACCOUNT SECURITY</span><h1>Change Password</h1><p>Update your password to keep your account secure.</p></div></div><form className="settings-form" onSubmit={changePassword}><label>Current password<input type="password" autoComplete="current-password" required value={passwordForm.oldPassword} onChange={e => setPasswordForm(v => ({...v,oldPassword:e.target.value}))}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" required value={passwordForm.newPassword} onChange={e => setPasswordForm(v => ({...v,newPassword:e.target.value}))}/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="8" required value={passwordForm.confirmPassword} onChange={e => setPasswordForm(v => ({...v,confirmPassword:e.target.value}))}/></label><button className="primary" disabled={busy}>{busy ? "Saving…" : "Update password"}</button></form></section>}
