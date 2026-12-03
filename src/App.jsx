@@ -193,7 +193,7 @@ export default function App() {
   const myPosts = useMemo(() => feed.filter(p => p.user_id === user?.$id), [feed, user]);
   const followedPeople = useMemo(() => people.filter(p => following.includes(p.user_id)), [people, following]);
   const friendPeople = useMemo(() => people.filter(p => following.includes(p.user_id) && followers.includes(p.user_id)), [people, following, followers]);
-  const chatEligiblePeople = useMemo(() => people.filter(p => followers.includes(p.user_id)), [people, followers]);
+  const chatEligiblePeople = friendPeople;
   const unreadNotifications = notifications.filter(item => !item.is_read).length;
 
   function openAuth(mode = "login") {
@@ -490,8 +490,9 @@ export default function App() {
     } catch (err) { setNotice(err.message || "Could not delete."); }
   }
   async function startChat(person) {
-    if (!following.includes(person.user_id) || !followers.includes(person.user_id)) { setNotice("You can chat after you and this member follow each other."); return; }
+    if (!friendPeople.some(friend => friend.user_id === person.user_id)) { setNotice("You can send a private message after the friend request is accepted."); return; }
     try {
+      setMessages([]);
       const conv = await getOrCreateConversation(user, person.user_id);
       setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); setPage("Chat");
       setConversations(await listConversations(user.$id));
@@ -605,7 +606,7 @@ export default function App() {
           <div className={chatMobileOpen && activeConversation ? "chat-layout card mobile-chat-open" : "chat-layout card"}>
             <div className="chat-list">
               <div className="chat-list-title">Conversations</div>
-              {conversations.filter(conv => followers.includes(conv.user_one === user.$id ? conv.user_two : conv.user_one)).map(conv => { const person = personForConversation(conv); return <button key={conv.$id} className={activeConversation?.$id === conv.$id ? "chat-person active" : "chat-person"} onClick={() => { setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); }}><Avatar name={person.display_name} url={person.avatar_url}/><span><b>{person.display_name || "Member"}</b><small>{conv.last_message || "Start chatting"}</small></span></button>; })}
+              {conversations.filter(conv => friendPeople.some(friend => friend.user_id === (conv.user_one === user.$id ? conv.user_two : conv.user_one))).map(conv => { const person = personForConversation(conv); return <button key={conv.$id} className={activeConversation?.$id === conv.$id ? "chat-person active" : "chat-person"} onClick={() => { setMessages([]); setActiveConversation(conv); setChatTarget(person); setChatMobileOpen(true); }}><Avatar name={person.display_name} url={person.avatar_url}/><span><b>{person.display_name || "Member"}</b><small>{conv.last_message || "Start chatting"}</small></span></button>; })}
               <div className="chat-list-title">Start a new chat</div>
               {chatEligiblePeople.slice(0, 100).map(person => <button key={person.$id} className="chat-person" onClick={() => startChat(person)}><Avatar name={person.display_name}/><span><b>{person.display_name || "Member"}</b><small>Send a message</small></span><MessageCircle size={16}/></button>)}
             </div>
@@ -709,7 +710,7 @@ function PostCard({ post, user, profile, liked, reaction, likeCount, reactionCou
     </div>
     {post.content && <p className="post-copy">{post.content}</p>}
     {post.media_url && (post.media_type === "video" ? <video className="post-media post-video" src={post.media_url} controls playsInline preload="metadata" controlsList="nodownload" aria-label="Post video"/> : <img className="post-media" loading="lazy" decoding="async" src={post.media_url} alt="Post attachment" role="button" tabIndex={0} onClick={() => onOpenPhoto(post.media_url)} onDoubleClick={() => onReact(post.$id, "Like")} onKeyDown={e => { if(e.key === "Enter" || e.key === " ") onOpenPhoto(post.media_url); }}/>)}
-    <div className="post-stats"><span className="reaction-summary">👍 {reactionCounts.like}　❤️ {reactionCounts.love}</span><button onClick={() => onComment(post.$id)}>{commentCount} comments</button><span className="share-total">{shareCount} shares</span></div>
+    <div className="post-stats"><span className="reaction-summary">👍 {likeCount} likes</span><button onClick={() => onComment(post.$id)}>{commentCount} comments</button><span className="share-total">{shareCount} shares</span></div>
     <div className="post-actions">
       <div className="reaction-control" onMouseEnter={() => setShowReactions(true)} onMouseLeave={() => setShowReactions(false)}>
         {showReactions && <div className="reaction-picker" role="group" aria-label="Choose a reaction">
