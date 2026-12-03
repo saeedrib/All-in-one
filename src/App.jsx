@@ -321,12 +321,13 @@ export default function App() {
     } catch (err) { setNotice("Could not edit comment."); }
   }
   async function removeComment(comment, postId) {
-    if (!window.confirm("Delete this comment?")) return;
-    try {
-      await deleteComment(comment.$id);
-      setCommentsByPost(old => ({ ...old, [postId]: (old[postId] || []).filter(x => x.$id !== comment.$id) }));
-      setCommentCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) - 1) }));
-    } catch (err) { setNotice("Could not delete comment."); }
+    setConfirmAction({ title: t.deleteComment, run: async () => {
+      try {
+        await deleteComment(comment.$id);
+        setCommentsByPost(old => ({ ...old, [postId]: (old[postId] || []).filter(x => x.$id !== comment.$id) }));
+        setCommentCounts(old => ({ ...old, [postId]: Math.max(0, (old[postId] || 0) - 1) }));
+      } catch { setNotice("Could not delete comment. Please try again."); }
+    }});
   }
   async function editMyPost(post) {
     const value = window.prompt("Gyara rubutun post:", post.content || "");
@@ -338,17 +339,18 @@ export default function App() {
     } catch (err) { setNotice("Could not edit post."); }
   }
   async function removeMyPost(post) {
-    if (!window.confirm("Delete this post permanently?")) return;
-    try {
-      await deletePost(post.$id);
-      setFeed(old => old.filter(x => x.$id !== post.$id)); setGroupPosts(old => old.filter(x => x.$id !== post.$id)); setPagePosts(old => old.filter(x => x.$id !== post.$id));
-      setNotice("Post deleted.");
-    } catch (err) { setNotice("Could not delete post."); }
+    setConfirmAction({ title: t.deletePost, run: async () => {
+      try {
+        await deletePost(post.$id);
+        setFeed(old => old.filter(x => x.$id !== post.$id)); setGroupPosts(old => old.filter(x => x.$id !== post.$id)); setPagePosts(old => old.filter(x => x.$id !== post.$id));
+        setNotice("Post deleted.");
+      } catch { setNotice("Could not delete post. Please try again."); }
+    }});
   }
   async function submitPost(e) {
     e.preventDefault();
     if (!composer.trim() && !media) return;
-    if (media?.type?.startsWith("video/") && media.size > 45 * 1024 * 1024) return setNotice("Video ya yi girma. Zaɓi bidiyo da bai wuce 45 MB ba.");
+    if (media?.type?.startsWith("video/") && media.size > 45 * 1024 * 1024) return setNotice("Video is too large. Choose a video under 45 MB.");
     setBusy(true);
     try {
       const row = await publishPost(user, composer, media);
@@ -577,8 +579,11 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar">
       <button className="brand" onClick={() => setPage("Home")}><span className="brand-mark">A</span><span>ALL IN ONE</span></button>
+      {topSearchOpen && <div className="top-search top-search-mobile"><Search size={18}/><input autoFocus aria-label={t.search} placeholder={t.search + " members…"} value={search} onChange={e => { setSearch(e.target.value); if(page !== "Friends") setPage("Friends"); }}/><button className="search-close" onClick={() => { setTopSearchOpen(false); setSearch(""); }} aria-label="Close search"><X size={17}/></button></div>}
       <div className="top-actions">
-        <><button className="icon-button" aria-label="Notifications" onClick={() => user ? setPage("Notifications") : openAuth("login")}><Bell size={20}/>{unreadNotifications > 0 && <span className="notification-badge">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}</button><button className="icon-button" aria-label="More options" onClick={() => setMenuOpen(true)}><MoreVertical size={21}/></button></>
+        <button className="icon-button" aria-label={t.search} title={t.search} onClick={() => setTopSearchOpen(v => !v)}><Search size={20}/></button>
+        <button className="icon-button notification-button" aria-label={t.notifications} title={t.notifications} onClick={() => user ? setPage("Notifications") : openAuth("login")}><Bell size={20}/>{unreadNotifications > 0 && <span className="notification-badge">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}</button>
+        <button className="icon-button" aria-label={t.menu} title={t.menu} onClick={() => setMenuOpen(true)}><Menu size={20}/></button>
       </div>
     </header>
 
@@ -716,7 +721,8 @@ export default function App() {
       <div className="community-posts">{pagePosts.map(post => <PostCard key={post.$id} post={post} user={user} profile={profile} liked={liked} likeCount={likeCounts[post.$id] || 0} onReact={handleReaction} reaction={myReactions[post.$id] || (liked.includes(post.$id) ? "Like" : null)} onComment={toggleComments} onShare={sharePost} openComments={!!openComments[post.$id]} comments={commentsByPost[post.$id] || []} draft={commentDrafts[post.$id] || ""} setDraft={value => setCommentDrafts(old => ({...old,[post.$id]:value}))} submitComment={e => submitComment(e,post.$id)} onEditPost={editMyPost} onDeletePost={removeMyPost} onEditComment={editComment} onDeleteComment={comment => removeComment(comment,post.$id)} onOpenPhoto={setLightbox}/>)}</div>
     </section>}
     {lightbox && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer" onClick={() => setLightbox(null)}><button className="lightbox-close" aria-label="Close photo" onClick={() => setLightbox(null)}><X size={27}/></button><img src={lightbox} alt="Full-size post" onClick={e => e.stopPropagation()}/></div>}
-    {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}\n    {confirmAction && <div className="confirm-backdrop" role="presentation"><section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title"><h3 id="confirm-title">{confirmAction.title}</h3><p>This action cannot be undone.</p><div><button className="outline" onClick={() => setConfirmAction(null)}>{t.cancel}</button><button className="danger-confirm" onClick={async () => { const action = confirmAction.run; setConfirmAction(null); await action(); }}>{t.delete}</button></div></section></div>}
+    {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
+    {confirmAction && <div className="confirm-backdrop"><section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title"><h3 id="confirm-title">{confirmAction.title}</h3><p>This action cannot be undone.</p><div><button className="outline" onClick={() => setConfirmAction(null)}>{t.cancel}</button><button className="danger-confirm" onClick={async () => { const action = confirmAction.run; setConfirmAction(null); await action(); }}>{t.delete}</button></div></section></div>}\n    {confirmAction && <div className="confirm-backdrop" role="presentation"><section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title"><h3 id="confirm-title">{confirmAction.title}</h3><p>This action cannot be undone.</p><div><button className="outline" onClick={() => setConfirmAction(null)}>{t.cancel}</button><button className="danger-confirm" onClick={async () => { const action = confirmAction.run; setConfirmAction(null); await action(); }}>{t.delete}</button></div></section></div>}
     {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><section className="auth-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={() => setAuthOpen(false)} aria-label="Close"><X/></button><div className="auth-brand"><span className="brand-mark">A</span><b>All In One</b></div><h2>{authMode === "login" ? "Welcome back" : "Join All In One"}</h2><p>{authMode === "login" ? "Log in to see posts and interact." : "Create an account to join the community."}</p><form onSubmit={submitAuth}>{authMode === "signup" && <label>Your name<input required value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Full name"/></label>}<label>Email address<input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" minLength="8" required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{authError && <div className="error-text">{authError}</div>}<button className="primary full" disabled={busy}>{busy ? "Please wait…" : authMode === "login" ? "Log in" : "Create account"}</button></form><div className="auth-switch">{authMode === "login" ? "Don't have an account?" : "Already have an account?"} <button onClick={() => { setAuthMode(authMode === "login" ? "signup" : "login"); setAuthError(""); }}>{authMode === "login" ? "Sign up" : "Log in"}</button></div><small className="secure-note">Secure sign-in powered by Appwrite</small></section></div>}
   </div>;
 }
