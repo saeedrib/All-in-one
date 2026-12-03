@@ -35,10 +35,20 @@ async function runChatFunction(payload) {
 export { ID, Permission, Role, Query };
 export const isConfigured = Boolean(endpoint && projectId);
 
+const isValidAppwriteUserId = (id) => typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$/.test(id);
+const userPermission = (action, userId) => {
+  if (!isValidAppwriteUserId(userId)) throw new Error("A valid Appwrite user ID is required for permissions.");
+  return Permission[action](Role.user(userId));
+};
 const ownerPermissions = (userId) => [
   Permission.read(Role.users()),
-  Permission.write(Role.user(userId))
+  userPermission("write", userId)
 ];
+const cleanPermissionList = (items) => (Array.isArray(items) ? items : []).filter((item) => {
+  if (typeof item !== "string") return false;
+  if (/^(read|create|update|delete|write)\("(any|users|users\/unverified|user:[A-Za-z0-9][A-Za-z0-9._-]{0,35}|user:[A-Za-z0-9][A-Za-z0-9._-]{0,35}\/unverified)"\)$/.test(item)) return true;
+  return false;
+});
 
 export async function getCurrentUser() {
   try { return await account.get(); } catch { return null; }
@@ -153,7 +163,7 @@ async function interactionPermissions(user, postId) {
     const group = await tables.getRow({ databaseId, tableId: "groups", rowId: post.group_id }).catch(() => null);
     if (group?.privacy === "private") {
       const members = await listGroupMembers(group.$id);
-      return [...members.map(member => Permission.read(Role.user(member.user_id))), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))];
+      return [...members.filter(member => isValidAppwriteUserId(member.user_id)).map(member => userPermission("read", member.user_id)), userPermission("update", user.$id), userPermission("delete", user.$id)];
     }
   }
   return ownerPermissions(user.$id);
@@ -333,7 +343,7 @@ export async function createNotification(recipientId, actorId, kind, message, ta
   return tables.createRow({
     databaseId, tableId: "notifications", rowId: ID.unique(),
     data: { user_id: recipientId, actor_id: actorId, kind, message, target_id: targetId || "", is_read: false, created_at: new Date().toISOString() },
-    permissions: [Permission.read(Role.user(recipientId)), Permission.update(Role.user(recipientId)), Permission.delete(Role.user(recipientId))]
+    permissions: [userPermission("read", recipientId), userPermission("update", recipientId), userPermission("delete", recipientId)]
   });
 }
 export async function listNotifications(userId) {
@@ -362,12 +372,12 @@ export async function createGroup(user, name, description, privacy = "public") {
   const row = await tables.createRow({
     databaseId, tableId: "groups", rowId: ID.unique(),
     data: { owner_id: user.$id, name: name.trim(), description: description.trim(), cover_url: "", avatar_url: "", privacy, created_at: new Date().toISOString() },
-    permissions: [Permission.read(privacy === "private" ? Role.user(user.$id) : Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
+    permissions: [privacy === "private" ? userPermission("read", user.$id) : Permission.read(Role.users()), userPermission("update", user.$id), userPermission("delete", user.$id)]
   });
   await tables.createRow({
     databaseId, tableId: "group_members", rowId: ID.unique(),
     data: { group_id: row.$id, user_id: user.$id, role: "admin", created_at: new Date().toISOString() },
-    permissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
+    permissions: [Permission.read(Role.users()), userPermission("update", user.$id), userPermission("delete", user.$id)]
   });
   return row;
 }
@@ -438,8 +448,9 @@ export async function joinGroup(user, group) {
     permissions: [Permission.read(Role.users()), Permission.update(Role.user(user.$id)), Permission.delete(Role.user(user.$id))]
   });
   if (group.privacy === "private") {
-    const ownRead = Permission.read(Role.user(user.$id));
-    const permissions = (group.$permissions || []).includes(ownRead) ? group.$permissions : [...(group.$permissions || []), ownRead];
+    const ownRead = userPermission("read", user.$id);
+    const existingPermissions = cleanPermissionList(group.$permissions);
+    const permissions = existingPermissions.includes(ownRead) ? existingPermissions : [...existingPermissions, ownRead];
     await tables.updateRow({ databaseId, tableId: "groups", rowId: group.$id, permissions });
   }
   return member;
@@ -449,8 +460,8 @@ export async function leaveGroup(user, group) {
   const found = await tables.listRows({ databaseId, tableId: "group_members", queries: [Query.equal("group_id", group.$id), Query.equal("user_id", user.$id), Query.limit(1)] });
   if (found.rows?.[0]) await tables.deleteRow({ databaseId, tableId: "group_members", rowId: found.rows[0].$id });
   if (group.privacy === "private") {
-    const ownRead = Permission.read(Role.user(user.$id));
-    const permissions = (group.$permissions || []).filter(item => item !== ownRead);
+    const ownRead = userPermission("read", user.$id);
+    const permissions = cleanPermissionList(group.$permissions).filter(item => item !== ownRead);
     await tables.updateRow({ databaseId, tableId: "groups", rowId: group.$id, permissions });
   }
   return true;
@@ -466,10 +477,11 @@ export async function loadCommunityPosts(field, id) {
   return rows.map(row => ({ ...row, author: byId.get(row.user_id)?.display_name || "Member", author_avatar: byId.get(row.user_id)?.avatar_url || "" }));
 }
 export async function getGroupPostPermissions(group, authorId) {
-  if (group.privacy !== "private") return [Permission.read(Role.users()), Permission.update(Role.user(authorId)), Permission.delete(Role.user(authorId)), ...(group.owner_id !== authorId ? [Permission.update(Role.user(group.owner_id)), Permission.delete(Role.user(group.owner_id))] : [])];
+  if (!isValidAppwriteUserId(authorId)) throw new Error("Invalid post author ID.");
+  if (group.privacy !== "private") return [Permission.read(Role.users()), userPermission("update", authorId), userPermission("delete", authorId), ...(group.owner_id !== authorId && isValidAppwriteUserId(group.owner_id) ? [userPermission("update", group.owner_id), userPermission("delete", group.owner_id)] : [])];
   const members = await listGroupMembers(group.$id);
-  const permissions = members.flatMap(member => [Permission.read(Role.user(member.user_id)), ...(member.role === "admin" ? [Permission.update(Role.user(member.user_id)), Permission.delete(Role.user(member.user_id))] : [])]);
-  if (!permissions.includes(Permission.update(Role.user(authorId)))) permissions.push(Permission.update(Role.user(authorId)), Permission.delete(Role.user(authorId)));
+  const permissions = members.filter(member => isValidAppwriteUserId(member.user_id)).flatMap(member => [userPermission("read", member.user_id), ...(member.role === "admin" ? [userPermission("update", member.user_id), userPermission("delete", member.user_id)] : [])]);
+  if (!permissions.includes(userPermission("update", authorId))) permissions.push(userPermission("update", authorId), userPermission("delete", authorId));
   return permissions;
 }
 export async function updateGroup(groupId, data) {
@@ -518,12 +530,12 @@ export async function inviteToGroup(user, group, targetUserId) {
   if (group.owner_id !== user.$id) throw new Error("Only the group owner can invite members.");
   const existing = await tables.listRows({ databaseId, tableId: "group_invites", queries: [Query.equal("group_id", group.$id), Query.equal("invited_user_id", targetUserId), Query.equal("status", "pending"), Query.limit(1)] });
   if (existing.rows?.[0]) throw new Error("This member already has a pending invitation.");
-  const permissions = [...(group.$permissions || []), Permission.read(Role.user(targetUserId))];
+  const permissions = [...cleanPermissionList(group.$permissions), userPermission("read", targetUserId)];
   await tables.updateRow({ databaseId, tableId: "groups", rowId: group.$id, permissions });
   return tables.createRow({
     databaseId, tableId: "group_invites", rowId: ID.unique(),
     data: { group_id: group.$id, invited_user_id: targetUserId, invited_by: user.$id, status: "pending", created_at: new Date().toISOString() },
-    permissions: [Permission.read(Role.user(targetUserId)), Permission.update(Role.user(targetUserId)), Permission.delete(Role.user(user.$id))]
+    permissions: [userPermission("read", targetUserId), userPermission("update", targetUserId), userPermission("delete", user.$id)]
   });
 }
 export async function listMyGroupInvites(userId) {
@@ -545,7 +557,7 @@ export async function respondToGroupInvite(user, invite, accept) {
   }
   await tables.updateRow({ databaseId, tableId: "group_invites", rowId: invite.$id, data: { status: "declined" } });
   const group = await tables.getRow({ databaseId, tableId: "groups", rowId: invite.group_id }).catch(() => null);
-  if (group?.privacy === "private") { const ownRead = Permission.read(Role.user(user.$id)); await tables.updateRow({ databaseId, tableId: "groups", rowId: group.$id, permissions: (group.$permissions || []).filter(item => item !== ownRead) }); }
+  if (group?.privacy === "private") { const ownRead = userPermission("read", user.$id); await tables.updateRow({ databaseId, tableId: "groups", rowId: group.$id, permissions: cleanPermissionList(group.$permissions).filter(item => item !== ownRead) }); }
   return true;
 }
 export async function listPageFollowersWithProfiles(pageId) {
