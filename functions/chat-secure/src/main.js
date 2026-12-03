@@ -75,11 +75,13 @@ async function listRows(table, queries, jwt) {
   );
 }
 
-async function createRow(table, data, permissions, jwt) {
+async function createRow(table, data) {
+  // Rows are written only by this trusted function. Do not pass cross-user
+  // permissions through a JWT-scoped request; Appwrite rejects those grants.
   return api(
     `/tablesdb/${DATABASE}/tables/${encodeURIComponent(table)}/rows`,
     'POST',
-    { rowId: crypto.randomUUID(), data, permissions },
+    { rowId: crypto.randomUUID(), data },
     serverAuth()
   );
 }
@@ -144,8 +146,23 @@ export default async ({ req, error }) => {
         user_two: participants[1],
         last_message: '',
         updated_at: new Date().toISOString()
-      }, conversationPerms(participants[0], participants[1]), serverAuth());
+      });
       return response({ ok: true, conversation });
+    }
+
+    if (action === 'listConversations') {
+      const rows = await listRows('conversations', [
+        query('or', undefined, [
+          JSON.stringify({ method: 'equal', attribute: 'user_one', values: [user.$id] }),
+          JSON.stringify({ method: 'equal', attribute: 'user_two', values: [user.$id] })
+        ]),
+        orderAsc('updated_at'),
+        limit(100)
+      ], serverAuth());
+      const conversations = (rows.rows || [])
+        .filter(row => row.user_one === user.$id || row.user_two === user.$id)
+        .sort((a, b) => new Date(b.updated_at || b.$updatedAt) - new Date(a.updated_at || a.$updatedAt));
+      return response({ ok: true, conversations });
     }
 
     if (action === 'sendMessage') {
@@ -171,7 +188,7 @@ export default async ({ req, error }) => {
         content,
         is_read: false,
         created_at: new Date().toISOString()
-      }, messagePerms(user.$id, recipient), serverAuth());
+      });
 
       await updateRow('conversations', conversationId, {
         last_message: content,
