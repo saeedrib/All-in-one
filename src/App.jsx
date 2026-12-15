@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Heart, ThumbsUp, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check, Menu, ShieldCheck, RefreshCw } from "lucide-react";
 import { ID } from "appwrite";
+import { Share } from "@capacitor/share";
+import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, sendFriendRequest, respondToFriendRequest, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role, inviteToGroup, listMyGroupInvites, respondToGroupInvite, listPageFollowersWithProfiles, setPostReaction, countReactionTypesForPosts, countCommentsForPosts, recordPostShare, loadAdminDashboard } from "./lib/appwrite";
 
 function Avatar({ name = "Member", url, size = "" }) {
@@ -425,8 +427,18 @@ export default function App() {
   }
   async function sharePost(post) {
     try {
-      if (navigator.share) await navigator.share({ title: "All In One", text: post.content || "Check out this post on All In One", url: (() => { const shareUrl = new URL(location.href); shareUrl.searchParams.set("post", post.$id); return shareUrl.toString(); })() });
-      else { await navigator.clipboard.writeText((post.content || "") + " " + location.href); setNotice("An kwafi hanyar post."); }
+      const shareUrl = new URL(location.href);
+      shareUrl.searchParams.set("post", post.$id);
+      const shareText = post.content || "Check out this post on All In One";
+      if (Capacitor.isNativePlatform()) {
+        await Share.share({ title: "All In One", text: shareText, url: shareUrl.toString(), dialogTitle: "Share post" });
+        await Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+      } else if (navigator.share) {
+        await navigator.share({ title: "All In One", text: shareText, url: shareUrl.toString() });
+      } else {
+        await navigator.clipboard.writeText(shareText + " " + shareUrl.toString());
+        setNotice("An kwafi hanyar post.");
+      }
       const updated = await recordPostShare(post.$id);
       setShareCounts(old => ({ ...old, [post.$id]: Number(updated.share_count || 0) }));
     } catch (err) { if (err?.name !== "AbortError") setNotice(err.message || "Could not share this post."); }
