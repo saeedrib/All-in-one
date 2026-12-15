@@ -2,16 +2,19 @@
   "appId": "com.allinone.social",
   "appName": "All In One",
   "webDir": "dist",
-  "server": {
-    "url": "https://all-in-one-ashen-pi.vercel.app",
-    "cleartext": false,
-    "androidScheme": "https"
-  },
+  "backgroundColor": "#f7f9fc",
   "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1800,
+      "launchAutoHide": true,
+      "backgroundColor": "#f7f9fc",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false
+    },
     "StatusBar": {
       "overlaysWebView": false,
       "style": "DARK",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#f7f9fc"
     }
   }
 }
