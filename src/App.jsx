@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Home, Search, Bell, UserRound, ImagePlus, Heart, ThumbsUp, MessageCircle, Share2, MoreHorizontal, MoreVertical, X, Send, Users, MessageSquare, Plus, Edit3, Trash2, ArrowLeft, Check, Menu, ShieldCheck, RefreshCw } from "lucide-react";
 import { ID } from "appwrite";
+import { Capacitor } from "@capacitor/core";
 import { Share } from "@capacitor/share";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import { account, getCurrentUser, isConfigured, loadFeed, publishPost, ensureProfile, toggleLike, countLikes, listMyLikes, listComments, addComment, listPeople, listMyFollows, toggleFollow, updatePost, deletePost, updateComment, deleteComment, updateProfile, listConversations, getOrCreateConversation, listMessages, sendMessage, markMessageRead, listFollowers, createNotification, listNotifications, markNotificationRead, sendFriendRequest, respondToFriendRequest, uploadProfileImage, createGroup, createPage, listMyGroups, listMyPages, countLikesForPosts, listGroups, listPages, listMyPageFollows, togglePageFollow, listGroupMembers, joinGroup, leaveGroup, loadCommunityPosts, getGroupPostPermissions, updateGroup, updatePage, deleteGroup, deletePage, uploadCommunityImage, Permission, Role, inviteToGroup, listMyGroupInvites, respondToGroupInvite, listPageFollowersWithProfiles, setPostReaction, countReactionTypesForPosts, countCommentsForPosts, recordPostShare, loadAdminDashboard } from "./lib/appwrite";
